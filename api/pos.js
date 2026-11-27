@@ -357,6 +357,12 @@ function sessionCookie(name, token, maxAge = 12 * 60 * 60) {
   return `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
 }
 
+function splitLoginResult(result) {
+  const {token, ...user} = result || {};
+  if (typeof token !== 'string' || !token) throw httpError('Sign-in failed.', 500);
+  return {token, user};
+}
+
 function loginAttemptKeys(req, channel, args) {
   const username = String(args[0] || '').trim().normalize('NFC').toLowerCase().slice(0, 160);
   const company = channel === 'db:user:authenticate'
@@ -2010,8 +2016,7 @@ export async function POST(req) {
     const headers = new Headers({'Cache-Control': 'no-store'});
     if (login) {
       await clearLoginFailures(database, attemptKeys);
-      const {token, ...publicResult} = result;
-      if (typeof token !== 'string' || !token) throw httpError('Sign-in failed.', 500);
+      const {token, user: publicResult} = splitLoginResult(result);
       headers.append('Set-Cookie', sessionCookie(cookieName, token));
       result = publicResult;
     } else if (channel === 'db:user:logout') {
@@ -2037,6 +2042,7 @@ export {
   stockDeltas,
   cookieToken,
   sessionCookie,
+  splitLoginResult,
   originAllowed,
   loginAttemptKeys,
   assertLoginNotLocked,

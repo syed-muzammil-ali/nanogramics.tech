@@ -7,7 +7,8 @@ import {
   loginAttemptKeys,
   originAllowed,
   recordLoginFailure,
-  sessionCookie
+  sessionCookie,
+  splitLoginResult
 } from '../api/pos.js';
 import {POST as posPost} from '../api/pos.js';
 
@@ -17,6 +18,13 @@ test('session cookie is HttpOnly, strict same-site and unavailable to browser Ja
   assert.match(cookie, /SameSite=Strict/);
   assert.match(cookie, /Path=\//);
   assert.match(cookie, /Max-Age=43200/);
+});
+
+test('login response separates the cookie credential from the browser-visible user object', () => {
+  const {token, user} = splitLoginResult({username: 'cashier', role: 'cashier', token: 'signed-token'});
+  assert.equal(token, 'signed-token');
+  assert.deepEqual(user, {username: 'cashier', role: 'cashier'});
+  assert.equal(JSON.stringify(user).includes(token), false);
 });
 
 test('cookie parser only reads the requested session cookie', () => {

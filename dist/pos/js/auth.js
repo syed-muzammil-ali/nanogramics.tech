@@ -17,6 +17,11 @@ class AuthManager {
     if (stored) {
       try {
         this.currentUser = JSON.parse(stored);
+        if (this.currentUser?.token) {
+          sessionStorage.removeItem('auth_session');
+          this.currentUser = null;
+          return false;
+        }
         this.isAuthenticated = true;
         this.startSessionTimer();
         return true;

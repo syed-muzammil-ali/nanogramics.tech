@@ -149,7 +149,7 @@ async function main() {
     renderSyncState();
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/pos/sw.js', {scope: '/pos/'}).catch(error => console.warn('Offline app cache unavailable:', error));
+      navigator.serviceWorker.register('/pos/sw.js?v=5', {scope: '/pos/'}).catch(error => console.warn('Offline app cache unavailable:', error));
     }
 
     // Initialize authentication
