@@ -6,6 +6,13 @@ let pool;
 let ready;
 
 const COMPANY_PAGES = ['sales','wholesale','online','inventory','shop','returns','exchange','riders','riders-payments','riders-reports','reports','audit','settings'];
+export const TENANT_DATA_TABLES = [
+  'pos_users', 'pos_categories', 'pos_products', 'pos_sales', 'pos_sale_items', 'pos_online_orders',
+  'pos_settings', 'pos_user_performance_log', 'pos_returns', 'pos_online_returns', 'pos_exchanges',
+  'pos_audit_log', 'pos_stock_locations', 'pos_stock_transfers', 'pos_stock_transfer_items',
+  'pos_rider_pickups', 'pos_rider_payments', 'pos_rider_returns', 'pos_rider_history'
+];
+const PLATFORM_DATA_TABLES = ['platform_admins', 'pos_login_attempts', 'platform_companies', 'pos_security_migrations'];
 
 export const POS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS pos_users (
@@ -170,7 +177,6 @@ CREATE TABLE IF NOT EXISTS pos_audit_log (
 CREATE SEQUENCE IF NOT EXISTS pos_sku_seq START WITH 100001;
 ALTER TABLE pos_products ADD COLUMN IF NOT EXISTS barcode_value TEXT;
 ALTER TABLE pos_products ALTER COLUMN qty SET DEFAULT 0;
-UPDATE pos_products SET barcode_value=code WHERE barcode_value IS NULL;
 ALTER TABLE pos_online_orders ADD COLUMN IF NOT EXISTS inventory_applied BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE pos_returns ADD COLUMN IF NOT EXISTS receipt_json JSONB;
 ALTER TABLE pos_exchanges ADD COLUMN IF NOT EXISTS receipt_json JSONB;
@@ -304,9 +310,10 @@ CREATE TABLE IF NOT EXISTS platform_companies (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS platform_companies_name_idx ON platform_companies(lower(name));
-INSERT INTO platform_companies (id,name,schema_name,plan,pages_json,active,is_system)
-VALUES ('default','Nanogramics','public','VIP','["sales","wholesale","online","inventory","shop","returns","exchange","riders","riders-payments","riders-reports","reports","audit","settings"]'::jsonb,true,true)
-ON CONFLICT (id) DO NOTHING;
+CREATE TABLE IF NOT EXISTS pos_security_migrations (
+  version INTEGER PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 function secret() {
@@ -375,8 +382,32 @@ function loginAttemptKeys(req, channel, args) {
   return keys;
 }
 
-async function assertLoginNotLocked(database, keys) {
-  await database.query("DELETE FROM pos_login_attempts WHERE window_started_at < now()-interval '1 day'");
+async function withPlatformAccess(action) {
+  const database = await db();
+  const client = await database.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL search_path TO public');
+    await client.query("SELECT set_config('app.platform_access', 'true', true)");
+    const result = await action(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function assertLoginNotLocked(keys) {
+  return withPlatformAccess(async client => {
+    await client.query("DELETE FROM pos_login_attempts WHERE window_started_at < now()-interval '1 day'");
+    await assertNoLockedLogin(client, keys);
+  });
+}
+
+async function assertNoLockedLogin(database, keys) {
   if (!keys.length) return;
   const {rows} = await database.query(
     'SELECT key FROM pos_login_attempts WHERE key=ANY($1::text[]) AND locked_until>now() LIMIT 1',
@@ -385,7 +416,11 @@ async function assertLoginNotLocked(database, keys) {
   if (rows.length) throw httpError('Too many sign-in attempts. Try again in 15 minutes.', 429);
 }
 
-async function recordLoginFailure(database, keys) {
+async function recordLoginFailure(keys) {
+  return withPlatformAccess(client => persistLoginFailure(client, keys));
+}
+
+async function persistLoginFailure(database, keys) {
   for (const item of keys) {
     await database.query(
       `INSERT INTO pos_login_attempts(key,failures,window_started_at,locked_until)
@@ -399,9 +434,14 @@ async function recordLoginFailure(database, keys) {
   }
 }
 
-async function clearLoginFailures(database, keys) {
+async function clearLoginFailures(keys) {
   if (!keys.length) return;
-  await database.query('DELETE FROM pos_login_attempts WHERE key=ANY($1::text[])', [keys.map(item => item.key)]);
+  return withPlatformAccess(client => clearLoginFailuresWithClient(client, keys));
+}
+
+async function clearLoginFailuresWithClient(database, keys) {
+  if (!keys.length) return;
+  return database.query('DELETE FROM pos_login_attempts WHERE key=ANY($1::text[])', [keys.map(item => item.key)]);
 }
 
 function originAllowed(req) {
@@ -414,31 +454,104 @@ async function db() {
   if (!process.env.DATABASE_URL) throw Object.assign(new Error('DATABASE_URL is not configured.'), {status: 503});
   pool ??= new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DATABASE_SSL === 'true' ? {rejectUnauthorized: false} : undefined,
-    max: Number.parseInt(process.env.DATABASE_POOL_MAX || (process.env.VERCEL ? '1' : '10'), 10),
-    idleTimeoutMillis: 10_000
+    ssl: process.env.NODE_ENV === 'production' || process.env.DATABASE_SSL === 'true' ? {rejectUnauthorized: true} : undefined,
+    max: Math.min(10, Math.max(1, Number.parseInt(process.env.DATABASE_POOL_MAX || (process.env.VERCEL ? '1' : '10'), 10) || 1)),
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 5_000
   });
-  ready ??= (async () => {
-    if (process.env.NODE_ENV === 'production' && String(process.env.POS_SESSION_SECRET || '').length < 32) {
-      throw httpError('POS_SESSION_SECRET must contain at least 32 characters in production.', 503);
-    }
-    await pool.query(`${POS_SCHEMA}\n${PLATFORM_SCHEMA}`);
-    const adminUsername = process.env.POS_ADMIN_USERNAME || 'admin';
-    const adminPassword = process.env.POS_ADMIN_PASSWORD || (process.env.NODE_ENV === 'production' ? '' : 'admin123');
-    const {rows} = await pool.query('SELECT id FROM pos_users WHERE username = $1', [adminUsername]);
-    if (!rows.length) {
-      if (!adminPassword) throw httpError('POS_ADMIN_PASSWORD must be configured before the first production login.', 503);
-      await pool.query(
-        `INSERT INTO pos_users (username, password_hash, role, designation, description, permissions, status)
-         VALUES ($1, $2, 'admin', 'System Administrator', 'Full system access', '[]', 'active')`,
-        [adminUsername, bcrypt.hashSync(adminPassword, 12)]
-      );
-    }
-    await pool.query("INSERT INTO pos_categories (name) VALUES ('Suits'), ('Accessories'), ('Single Pcs') ON CONFLICT DO NOTHING");
-    await pool.query("INSERT INTO pos_stock_locations (name, kind) VALUES ('Warehouse', 'warehouse'), ('Main Shop', 'shop') ON CONFLICT DO NOTHING");
-  })();
+  ready ??= initializeDatabase().catch(error => { ready = undefined; throw error; });
   await ready;
   return pool;
+}
+
+const quoteLiteral = value => `'${String(value).replaceAll("'", "''")}'`;
+
+async function enforceRls(client, schemaName, tables, policyName, contextName, contextValue) {
+  const schema = quotedSchema(schemaName);
+  const context = quoteLiteral(contextValue);
+  const expression = `current_setting('${contextName}'::text, true) = ${context}::text`;
+  const {rows} = await client.query(
+    `SELECT requested.table_name,
+            c.oid IS NOT NULL AS table_exists,
+            COALESCE(c.relrowsecurity, false) AS rls_enabled,
+            COALESCE(c.relforcerowsecurity, false) AS rls_forced,
+            p.qual,
+            p.with_check
+       FROM unnest($2::text[]) AS requested(table_name)
+       LEFT JOIN pg_namespace n ON n.nspname=$1
+       LEFT JOIN pg_class c ON c.relnamespace=n.oid AND c.relname=requested.table_name AND c.relkind='r'
+       LEFT JOIN pg_policies p ON p.schemaname=$1 AND p.tablename=requested.table_name AND p.policyname=$3`,
+    [schemaName, tables, policyName]
+  );
+  for (const row of rows) {
+    if (!row.table_exists) throw httpError(`Required database table ${schemaName}.${row.table_name} is missing.`, 503);
+    if (row.rls_enabled && row.rls_forced && row.qual === expression && row.with_check === expression) continue;
+    const relation = `${schema}."${row.table_name}"`;
+    await client.query(`ALTER TABLE ${relation} ENABLE ROW LEVEL SECURITY`);
+    await client.query(`ALTER TABLE ${relation} FORCE ROW LEVEL SECURITY`);
+    await client.query(`DROP POLICY IF EXISTS ${policyName} ON ${relation}`);
+    await client.query(`CREATE POLICY ${policyName} ON ${relation} USING (${expression}) WITH CHECK (${expression})`);
+  }
+  return rows.length;
+}
+
+async function initializeDatabase(clientOverride) {
+  if (process.env.NODE_ENV === 'production' && String(process.env.POS_SESSION_SECRET || '').length < 32) {
+    throw httpError('POS_SESSION_SECRET must contain at least 32 characters in production.', 503);
+  }
+  const client = clientOverride || await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [741902681]);
+    await client.query('SET LOCAL search_path TO public');
+    await client.query(POS_SCHEMA);
+    await client.query(PLATFORM_SCHEMA);
+    await enforceRls(client, 'public', PLATFORM_DATA_TABLES, 'platform_server_only', 'app.platform_access', 'true');
+    await client.query("SELECT set_config('app.platform_access', 'true', true)");
+    await client.query(
+      `INSERT INTO platform_companies (id,name,schema_name,plan,pages_json,active,is_system)
+       VALUES ('default','Nanogramics','public','VIP',$1::jsonb,true,true)
+       ON CONFLICT (id) DO NOTHING`,
+      [JSON.stringify(COMPANY_PAGES)]
+    );
+    const {rows: companies} = await client.query('SELECT id,schema_name FROM platform_companies ORDER BY id');
+    const adminUsername = process.env.POS_ADMIN_USERNAME || 'admin';
+    const adminPassword = process.env.POS_ADMIN_PASSWORD || (process.env.NODE_ENV === 'production' ? '' : 'admin123');
+    for (const company of companies) {
+      const schemaName = String(company.schema_name || '');
+      const schema = quotedSchema(schemaName);
+      const exists = await client.query('SELECT 1 FROM pg_namespace WHERE nspname=$1', [schemaName]);
+      if (!exists.rows.length) throw httpError(`Company database schema ${schemaName} is missing.`, 503);
+      await client.query(`SET LOCAL search_path TO ${schema}, public`);
+      await client.query("SELECT set_config('app.company_id', $1, true)", [company.id]);
+      await client.query("SELECT set_config('app.platform_access', 'false', true)");
+      await client.query(POS_SCHEMA);
+      await enforceRls(client, schemaName, TENANT_DATA_TABLES, 'company_tenant_isolation', 'app.company_id', company.id);
+      await client.query('UPDATE pos_products SET barcode_value=code WHERE barcode_value IS NULL');
+      if (company.id === 'default') {
+        const {rows} = await client.query('SELECT id FROM pos_users WHERE username=$1', [adminUsername]);
+        if (!rows.length) {
+          if (!adminPassword) throw httpError('POS_ADMIN_PASSWORD must be configured before the first production login.', 503);
+          await client.query(
+            `INSERT INTO pos_users (username,password_hash,role,designation,description,permissions,status)
+             VALUES ($1,$2,'admin','System Administrator','Full system access','[]','active')`,
+            [adminUsername, bcrypt.hashSync(adminPassword, 12)]
+          );
+        }
+      }
+      await client.query("INSERT INTO pos_categories (name) VALUES ('Suits'),('Accessories'),('Single Pcs') ON CONFLICT DO NOTHING");
+      await client.query("INSERT INTO pos_stock_locations (name,kind) VALUES ('Warehouse','warehouse'),('Main Shop','shop') ON CONFLICT DO NOTHING");
+    }
+    await client.query('SET LOCAL search_path TO public');
+    await client.query("SELECT set_config('app.platform_access', 'true', true)");
+    await client.query('INSERT INTO pos_security_migrations(version) VALUES (1) ON CONFLICT (version) DO NOTHING');
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    if (!clientOverride) client.release();
+  }
 }
 
 const num = value => Number(value || 0);
@@ -485,11 +598,10 @@ function quotedSchema(value) {
 }
 
 async function findCompany(value, {allowDefault = true} = {}) {
-  const database = await db();
   const name = normalizedCompanyName(value);
-  const {rows} = name
-    ? await database.query('SELECT * FROM platform_companies WHERE lower(name)=lower($1) OR id=$1 LIMIT 1', [name])
-    : await database.query("SELECT * FROM platform_companies WHERE id='default' LIMIT 1");
+  const {rows} = await withPlatformAccess(client => name
+    ? client.query('SELECT * FROM platform_companies WHERE lower(name)=lower($1) OR id=$1 LIMIT 1', [name])
+    : client.query("SELECT * FROM platform_companies WHERE id='default' LIMIT 1"));
   if (!rows[0] && !name && allowDefault) throw httpError('Default workspace is unavailable.', 503);
   if (!rows[0]) throw httpError('Company workspace was not found.', 401);
   if (!rows[0].active) throw httpError('This company workspace is disabled. Contact Nanogramics.', 403);
@@ -502,6 +614,8 @@ async function withCompany(company, action) {
   try {
     await client.query('BEGIN');
     await client.query(`SET LOCAL search_path TO ${quotedSchema(company.schema_name)}, public`);
+    await client.query("SELECT set_config('app.company_id', $1, true)", [company.id]);
+    await client.query("SELECT set_config('app.platform_access', 'false', true)");
     const result = await action(client);
     await client.query('COMMIT');
     return result;
@@ -518,49 +632,49 @@ function requirePlatformAdmin(user) {
 }
 
 async function platformHandler(channel, args, user) {
-  const database = await db();
-  if (channel === 'platform:admin:login') {
-    const [username, password] = args;
-    const configuredUsername = String(process.env.PLATFORM_ADMIN_USERNAME || 'superadmin').trim();
-    const configuredPassword = String(process.env.PLATFORM_ADMIN_PASSWORD || '');
-    let result = await database.query('SELECT * FROM platform_admins WHERE username=$1', [configuredUsername]);
-    if (!result.rows.length) {
-      if (configuredPassword.length < 12) throw httpError('PLATFORM_ADMIN_PASSWORD must be configured with at least 12 characters.', 503);
-      await database.query('INSERT INTO platform_admins (username,password_hash) VALUES ($1,$2) ON CONFLICT DO NOTHING', [configuredUsername, bcrypt.hashSync(configuredPassword, 12)]);
-      result = await database.query('SELECT * FROM platform_admins WHERE username=$1', [configuredUsername]);
+  return withPlatformAccess(async client => {
+    if (channel === 'platform:admin:login') {
+      const [username, password] = args;
+      const configuredUsername = String(process.env.PLATFORM_ADMIN_USERNAME || 'superadmin').trim();
+      const configuredPassword = String(process.env.PLATFORM_ADMIN_PASSWORD || '');
+      let result = await client.query('SELECT * FROM platform_admins WHERE username=$1', [configuredUsername]);
+      if (!result.rows.length) {
+        if (configuredPassword.length < 12) throw httpError('PLATFORM_ADMIN_PASSWORD must be configured with at least 12 characters.', 503);
+        await client.query('INSERT INTO platform_admins (username,password_hash) VALUES ($1,$2) ON CONFLICT DO NOTHING', [configuredUsername, bcrypt.hashSync(configuredPassword, 12)]);
+        result = await client.query('SELECT * FROM platform_admins WHERE username=$1', [configuredUsername]);
+      }
+      const row = result.rows[0];
+      if (String(username || '').trim() !== row.username || !bcrypt.compareSync(String(password || ''), row.password_hash)) throw httpError('Invalid super admin username or password.', 401);
+      const session = {id: row.username, username: row.username, role: 'superadmin', kind: 'platform', companyId: '', companyName: '', companySchema: '', pages: []};
+      return {...session, token: sign(session)};
     }
-    const row = result.rows[0];
-    if (String(username || '').trim() !== row.username || !bcrypt.compareSync(String(password || ''), row.password_hash)) throw httpError('Invalid super admin username or password.', 401);
-    const session = {id: row.username, username: row.username, role: 'superadmin', kind: 'platform', companyId: '', companyName: '', companySchema: '', pages: []};
-    return {...session, token: sign(session)};
-  }
 
-  requirePlatformAdmin(user);
-  if (channel === 'platform:admin:overview') {
-    const {rows} = await database.query('SELECT * FROM platform_companies ORDER BY is_system DESC, created_at DESC');
-    return rows.map(publicCompany);
-  }
-  if (channel === 'platform:admin:create') {
-    const input = args[0] || {};
-    const name = normalizedCompanyName(input.name);
-    const username = String(input.username || '').trim();
-    const password = String(input.password || '');
-    const pages = checkedPages(input.pages || COMPANY_PAGES);
-    if (!name || name.length > 160) throw httpError('Enter a valid company name.');
-    if (!/^[a-zA-Z0-9._-]{3,80}$/.test(username)) throw httpError('Company admin username must be 3–80 letters, numbers, dots, dashes or underscores.');
-    if (password.length < 8 || password.length > 160) throw httpError('Company admin password must be 8–160 characters.');
-    const logo = String(input.logo || '');
-    if (logo && (!/^data:image\/(png|jpeg|webp);base64,/.test(logo) || logo.length > 350000)) throw httpError('Company logo must be PNG, JPEG or WebP up to 250 KB.');
-    const id = crypto.randomUUID();
-    const schemaName = `tenant_${id.replaceAll('-', '')}`;
-    const client = await database.connect();
-    try {
-      await client.query('BEGIN');
+    requirePlatformAdmin(user);
+    if (channel === 'platform:admin:overview') {
+      const {rows} = await client.query('SELECT * FROM platform_companies ORDER BY is_system DESC, created_at DESC');
+      return rows.map(publicCompany);
+    }
+    if (channel === 'platform:admin:create') {
+      const input = args[0] || {};
+      const name = normalizedCompanyName(input.name);
+      const username = String(input.username || '').trim();
+      const password = String(input.password || '');
+      const pages = checkedPages(input.pages || COMPANY_PAGES);
+      if (!name || name.length > 160) throw httpError('Enter a valid company name.');
+      if (!/^[a-zA-Z0-9._-]{3,80}$/.test(username)) throw httpError('Company admin username must be 3–80 letters, numbers, dots, dashes or underscores.');
+      if (password.length < 8 || password.length > 160) throw httpError('Company admin password must be 8–160 characters.');
+      const logo = String(input.logo || '');
+      if (logo && (!/^data:image\/(png|jpeg|webp);base64,/.test(logo) || logo.length > 350000)) throw httpError('Company logo must be PNG, JPEG or WebP up to 250 KB.');
+      const id = crypto.randomUUID();
+      const schemaName = `tenant_${id.replaceAll('-', '')}`;
       const duplicate = await client.query('SELECT id FROM platform_companies WHERE lower(name)=lower($1)', [name]);
       if (duplicate.rows.length) throw httpError('A company with this name already exists.', 409);
       await client.query(`CREATE SCHEMA ${quotedSchema(schemaName)}`);
       await client.query(`SET LOCAL search_path TO ${quotedSchema(schemaName)}, public`);
+      await client.query("SELECT set_config('app.company_id', $1, true)", [id]);
+      await client.query("SELECT set_config('app.platform_access', 'false', true)");
       await client.query(POS_SCHEMA);
+      await enforceRls(client, schemaName, TENANT_DATA_TABLES, 'company_tenant_isolation', 'app.company_id', id);
       await client.query(
         `INSERT INTO pos_users (username,password_hash,role,designation,description,permissions,status)
          VALUES ($1,$2,'admin','Company Administrator','Full company access','[]','active')`,
@@ -569,64 +683,49 @@ async function platformHandler(channel, args, user) {
       await client.query("INSERT INTO pos_categories (name) VALUES ('Suits'),('Accessories'),('Single Pcs') ON CONFLICT DO NOTHING");
       await client.query("INSERT INTO pos_stock_locations (name,kind) VALUES ('Warehouse','warehouse'),('Main Shop','shop') ON CONFLICT DO NOTHING");
       await client.query('SET LOCAL search_path TO public');
+      await client.query("SELECT set_config('app.platform_access', 'true', true)");
       const created = await client.query(
         `INSERT INTO platform_companies (id,name,schema_name,plan,phone,address,logo,pages_json,active)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,true) RETURNING *`,
         [id, name, schemaName, String(input.plan || 'VIP').slice(0, 40), String(input.phone || '').trim().slice(0, 80), String(input.address || '').trim().slice(0, 500), logo, JSON.stringify(pages)]
       );
-      await client.query('COMMIT');
       return publicCompany(created.rows[0]);
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
     }
-  }
-  if (channel === 'platform:admin:update') {
-    const input = args[0] || {};
-    const existing = (await database.query('SELECT * FROM platform_companies WHERE id=$1', [input.id])).rows[0];
-    if (!existing) throw httpError('Company not found.', 404);
-    const name = normalizedCompanyName(input.name);
-    const pages = checkedPages(input.pages || COMPANY_PAGES);
-    if (!name || name.length > 160) throw httpError('Enter a valid company name.');
-    const logo = String(input.logo || '');
-    if (logo && (!/^data:image\/(png|jpeg|webp);base64,/.test(logo) || logo.length > 350000)) throw httpError('Company logo must be PNG, JPEG or WebP up to 250 KB.');
-    const {rows} = await database.query(
-      `UPDATE platform_companies SET name=$2,plan=$3,phone=$4,address=$5,logo=$6,pages_json=$7::jsonb,updated_at=now()
-       WHERE id=$1 RETURNING *`,
-      [input.id, name, String(input.plan || 'VIP').slice(0, 40), String(input.phone || '').trim().slice(0, 80), String(input.address || '').trim().slice(0, 500), logo, JSON.stringify(pages)]
-    );
-    return publicCompany(rows[0]);
-  }
-  if (channel === 'platform:admin:toggle') {
-    const [id, active] = args;
-    if (typeof active !== 'boolean') throw httpError('Invalid company status.');
-    const {rows} = await database.query('UPDATE platform_companies SET active=$2,updated_at=now() WHERE id=$1 RETURNING *', [id, active]);
-    if (!rows[0]) throw httpError('Company not found.', 404);
-    return publicCompany(rows[0]);
-  }
-  if (channel === 'platform:admin:delete') {
-    const [id, confirmationName] = args;
-    const company = (await database.query('SELECT * FROM platform_companies WHERE id=$1', [id])).rows[0];
-    if (!company) throw httpError('Company not found.', 404);
-    if (company.is_system) throw httpError('The default Nanogramics workspace cannot be deleted.', 403);
-    if (normalizedCompanyName(confirmationName) !== company.name) throw httpError('Type the exact company name to permanently delete it.');
-    const client = await database.connect();
-    try {
-      await client.query('BEGIN');
+    if (channel === 'platform:admin:update') {
+      const input = args[0] || {};
+      const existing = (await client.query('SELECT * FROM platform_companies WHERE id=$1', [input.id])).rows[0];
+      if (!existing) throw httpError('Company not found.', 404);
+      const name = normalizedCompanyName(input.name);
+      const pages = checkedPages(input.pages || COMPANY_PAGES);
+      if (!name || name.length > 160) throw httpError('Enter a valid company name.');
+      const logo = String(input.logo || '');
+      if (logo && (!/^data:image\/(png|jpeg|webp);base64,/.test(logo) || logo.length > 350000)) throw httpError('Company logo must be PNG, JPEG or WebP up to 250 KB.');
+      const {rows} = await client.query(
+        `UPDATE platform_companies SET name=$2,plan=$3,phone=$4,address=$5,logo=$6,pages_json=$7::jsonb,updated_at=now()
+         WHERE id=$1 RETURNING *`,
+        [input.id, name, String(input.plan || 'VIP').slice(0, 40), String(input.phone || '').trim().slice(0, 80), String(input.address || '').trim().slice(0, 500), logo, JSON.stringify(pages)]
+      );
+      return publicCompany(rows[0]);
+    }
+    if (channel === 'platform:admin:toggle') {
+      const [id, active] = args;
+      if (typeof active !== 'boolean') throw httpError('Invalid company status.');
+      const {rows} = await client.query('UPDATE platform_companies SET active=$2,updated_at=now() WHERE id=$1 RETURNING *', [id, active]);
+      if (!rows[0]) throw httpError('Company not found.', 404);
+      return publicCompany(rows[0]);
+    }
+    if (channel === 'platform:admin:delete') {
+      const [id, confirmationName] = args;
+      const company = (await client.query('SELECT * FROM platform_companies WHERE id=$1', [id])).rows[0];
+      if (!company) throw httpError('Company not found.', 404);
+      if (company.is_system) throw httpError('The default Nanogramics workspace cannot be deleted.', 403);
+      if (normalizedCompanyName(confirmationName) !== company.name) throw httpError('Type the exact company name to permanently delete it.');
       await client.query(`DROP SCHEMA ${quotedSchema(company.schema_name)} CASCADE`);
       await client.query('DELETE FROM platform_companies WHERE id=$1', [id]);
-      await client.query('COMMIT');
       return {success: true};
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
     }
-  }
-  throw httpError('Admin action not found.', 404);
+    throw httpError('Admin action not found.', 404);
+  });
 }
 
 function assertCompanyPageAccess(user, channel, args = []) {
@@ -1966,7 +2065,7 @@ export async function POST(req) {
     if (login) {
       database = await db();
       attemptKeys = loginAttemptKeys(req, channel, args);
-      await assertLoginNotLocked(database, attemptKeys);
+      await assertLoginNotLocked(attemptKeys);
     }
     let result;
     if (channel.startsWith('platform:admin:')) {
@@ -2015,7 +2114,7 @@ export async function POST(req) {
     }
     const headers = new Headers({'Cache-Control': 'no-store'});
     if (login) {
-      await clearLoginFailures(database, attemptKeys);
+      await clearLoginFailures(attemptKeys);
       const {token, user: publicResult} = splitLoginResult(result);
       headers.append('Set-Cookie', sessionCookie(cookieName, token));
       result = publicResult;
@@ -2026,7 +2125,7 @@ export async function POST(req) {
   } catch (error) {
     const status = error.status || (error instanceof SyntaxError ? 400 : error.code === '23505' ? 409 : 500);
     if (login && database && status === 401) {
-      await recordLoginFailure(database, attemptKeys).catch(logError => console.error('Could not record failed login:', logError));
+      await recordLoginFailure(attemptKeys).catch(logError => console.error('Could not record failed login:', logError));
       return Response.json({ok: false, error: 'Invalid username or password.'}, {status: 401, headers: {'Cache-Control': 'no-store'}});
     }
     if (status === 500) console.error(error);
@@ -2038,6 +2137,9 @@ export async function POST(req) {
 }
 
 export {
+  PLATFORM_SCHEMA,
+  PLATFORM_DATA_TABLES,
+  enforceRls,
   normalizeLineItems,
   stockDeltas,
   cookieToken,
@@ -2046,8 +2148,12 @@ export {
   originAllowed,
   loginAttemptKeys,
   assertLoginNotLocked,
+  assertNoLockedLogin,
   recordLoginFailure,
+  persistLoginFailure,
   clearLoginFailures
+  ,clearLoginFailuresWithClient,
+  initializeDatabase
 };
 
 export function validatePaymentProof(value) {

@@ -1,4 +1,4 @@
-import {errorResponse, getPool} from './_db.js';
+import {errorResponse, withInquiryDatabase} from './_db.js';
 
 const services = new Set([
   'SaaS development',
@@ -53,13 +53,12 @@ export async function POST(request) {
       return Response.json({ok: false, errors}, {status: 422});
     }
 
-    const db = await getPool();
-    const result = await db.query(
+    const result = await withInquiryDatabase(db => db.query(
       `INSERT INTO project_inquiries (name, email, service, meeting_date, brief)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, created_at`,
       [inquiry.name, inquiry.email, inquiry.service, inquiry.meetingDate, inquiry.brief]
-    );
+    ));
     return Response.json(
       {ok: true, inquiryId: result.rows[0].id, createdAt: result.rows[0].created_at},
       {status: 201}

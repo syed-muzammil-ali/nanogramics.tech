@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assertLoginNotLocked,
+  assertNoLockedLogin,
   clearLoginFailures,
+  clearLoginFailuresWithClient,
   cookieToken,
   loginAttemptKeys,
   originAllowed,
   recordLoginFailure,
+  persistLoginFailure,
   sessionCookie,
   splitLoginResult
 } from '../api/pos.js';
@@ -70,15 +73,15 @@ test('login throttling keys separate users and companies and lock after repeated
   assert.equal(alpha[1].limit, 40);
 
   const lockedDb = {query: async () => ({rows: [{key: alpha[0].key}]})};
-  await assert.rejects(assertLoginNotLocked(lockedDb, alpha), error => error.status === 429);
+  await assert.rejects(assertNoLockedLogin(lockedDb, alpha), error => error.status === 429);
 });
 
 test('failed-login state is persisted and cleared with parameterized queries', async () => {
   const calls = [];
   const database = {query: async (sql, params) => { calls.push({sql, params}); return {rows: []}; }};
   const keys = [{key: 'account-hash', limit: 8}];
-  await recordLoginFailure(database, keys);
-  await clearLoginFailures(database, keys);
+  await persistLoginFailure(database, keys);
+  await clearLoginFailuresWithClient(database, keys);
   assert.equal(calls.length, 2);
   assert.match(calls[0].sql, /ON CONFLICT/);
   assert.deepEqual(calls[0].params, ['account-hash', 8]);

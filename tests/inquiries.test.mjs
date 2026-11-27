@@ -6,14 +6,18 @@ import {POST} from '../api/inquiries.js';
 process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
 let inserts = [];
 let schemaAttempts = 0;
-const query = mock.method(Pool.prototype, 'query', async (sql, values) => {
+const query = mock.method(Pool.prototype, 'connect', async () => ({query: async (sql, values) => {
   if (sql.includes('CREATE TABLE')) {
     if (++schemaAttempts === 1) throw Object.assign(new Error('Temporary outage'), {status: 503});
     return {};
   }
-  inserts.push({sql, values});
-  return {rows: [{id: '42', created_at: '2026-10-09T00:00:00Z'}]};
-});
+  if (sql.includes('FROM pg_class')) return {rows: []};
+  if (sql.includes('INSERT INTO project_inquiries')) {
+    inserts.push({sql, values});
+    return {rows: [{id: '42', created_at: '2026-10-09T00:00:00Z'}]};
+  }
+  return {rows: []};
+}, release() {}}));
 const valid = {name: ' Test User ', email: 'TEST@example.com', service: 'Website development', meetingDate: '2026-11-10', brief: ' Build a website '};
 const post = body => POST(new Request('http://localhost/api/inquiries', {method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body)}));
 
