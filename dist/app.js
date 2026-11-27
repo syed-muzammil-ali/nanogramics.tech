@@ -147,6 +147,7 @@ function createBriefDownload(data){
 if(projectForm)projectForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const form=event.currentTarget;
+  if(form.getAttribute('aria-busy')==='true')return;
   for(const field of [form.elements.name,form.elements.brief])field.setCustomValidity(field.value.trim()?'':'Please enter a value, not only spaces.');
   if(!form.reportValidity())return;
   const data=new FormData(form);
@@ -154,23 +155,29 @@ if(projectForm)projectForm.addEventListener('submit',async event=>{
   const resultTitle=result.querySelector('strong');
   const resultCopy=result.querySelector('p');
   const submitButton=form.querySelector('button[type="submit"]');
+  form.setAttribute('aria-busy','true');
   submitButton.disabled=true;
   submitButton.textContent='Saving request...';
-  createBriefDownload(data);
+  result.hidden=true;
+  const download=document.getElementById('download-brief');
+  download.hidden=true;
   try{
     const response=await fetch('/api/inquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(data))});
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(payload.errors?.join(' ')||payload.error||'Your request could not be saved.');
+    if(!response.ok||payload.ok!==true||!payload.inquiryId)throw new Error(payload.errors?.join(' ')||'Your request could not be saved. Please try again.');
+    createBriefDownload(data);
+    download.hidden=false;
     resultTitle.textContent='Your request has been saved.';
-    resultCopy.textContent=`Inquiry #${payload.inquiryId} is now in the Nanogramics project database. You can also download a copy for your records.`;
+    resultCopy.textContent=`Request #${payload.inquiryId} has been received. We’ll follow up by email to confirm your meeting. You can download a copy for your records.`;
     form.reset();
     if(form.elements.meetingDate)form.elements.meetingDate.min=new Date().toISOString().slice(0,10);
   }catch(error){
-    resultTitle.textContent='Your request is ready to download.';
-    resultCopy.textContent=`The database is not connected in this preview, so nothing was sent. ${error.message} Download the request and share it with the Nanogramics team.`;
+    resultTitle.textContent='We couldn’t confirm your request.';
+    resultCopy.textContent=`${error instanceof TypeError?"Please check your connection and try again.":error.message} Your details are still in the form.`;
   }finally{
+    form.removeAttribute('aria-busy');
     submitButton.disabled=false;
-    submitButton.innerHTML='Create meeting request <span>↗</span>';
+    submitButton.innerHTML='Send meeting request <span>↗</span>';
     result.hidden=false;
     result.focus();
   }

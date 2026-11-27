@@ -29,11 +29,15 @@ export async function getPool() {
       connectionString: process.env.DATABASE_URL,
       ssl: process.env.DATABASE_SSL === 'true' ? {rejectUnauthorized: false} : undefined,
       max: 1,
-      idleTimeoutMillis: 10_000
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000
     });
   }
 
-  schemaReady ??= pool.query(schema);
+  schemaReady ??= pool.query(schema).catch(error => {
+    schemaReady = undefined;
+    throw error;
+  });
   await schemaReady;
   return pool;
 }

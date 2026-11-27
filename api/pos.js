@@ -282,6 +282,13 @@ CREATE TABLE IF NOT EXISTS platform_admins (
   password_hash TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS pos_login_attempts (
+  key TEXT PRIMARY KEY,
+  failures INTEGER NOT NULL DEFAULT 0,
+  window_started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  locked_until TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS pos_login_attempts_window_idx ON pos_login_attempts(window_started_at);
 CREATE TABLE IF NOT EXISTS platform_companies (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -337,6 +344,64 @@ function verify(token) {
   } catch {
     return null;
   }
+}
+
+function cookieToken(req, name) {
+  const cookie = req.headers.get('cookie') || '';
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|;\\s*)${escaped}=([^;]*)`).exec(cookie)?.[1] || '';
+}
+
+function sessionCookie(name, token, maxAge = 12 * 60 * 60) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
+}
+
+function loginAttemptKeys(req, channel, args) {
+  const username = String(args[0] || '').trim().normalize('NFC').toLowerCase().slice(0, 160);
+  const company = channel === 'db:user:authenticate'
+    ? String(args[2] || 'default').trim().normalize('NFC').toLowerCase().slice(0, 160)
+    : 'platform';
+  const keys = [];
+  if (username) keys.push({key: crypto.createHash('sha256').update(`account\\0${company}\\0${username}`).digest('hex'), limit: 8});
+  const address = String(req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 100);
+  if (address) keys.push({key: crypto.createHash('sha256').update(`ip\\0${address}`).digest('hex'), limit: 40});
+  return keys;
+}
+
+async function assertLoginNotLocked(database, keys) {
+  await database.query("DELETE FROM pos_login_attempts WHERE window_started_at < now()-interval '1 day'");
+  if (!keys.length) return;
+  const {rows} = await database.query(
+    'SELECT key FROM pos_login_attempts WHERE key=ANY($1::text[]) AND locked_until>now() LIMIT 1',
+    [keys.map(item => item.key)]
+  );
+  if (rows.length) throw httpError('Too many sign-in attempts. Try again in 15 minutes.', 429);
+}
+
+async function recordLoginFailure(database, keys) {
+  for (const item of keys) {
+    await database.query(
+      `INSERT INTO pos_login_attempts(key,failures,window_started_at,locked_until)
+       VALUES($1,1,now(),NULL)
+       ON CONFLICT(key) DO UPDATE SET
+         failures=CASE WHEN pos_login_attempts.window_started_at < now()-interval '15 minutes' THEN 1 ELSE pos_login_attempts.failures+1 END,
+         window_started_at=CASE WHEN pos_login_attempts.window_started_at < now()-interval '15 minutes' THEN now() ELSE pos_login_attempts.window_started_at END,
+         locked_until=CASE WHEN (CASE WHEN pos_login_attempts.window_started_at < now()-interval '15 minutes' THEN 1 ELSE pos_login_attempts.failures+1 END) >= $2 THEN now()+interval '15 minutes' ELSE NULL END`,
+      [item.key, item.limit]
+    );
+  }
+}
+
+async function clearLoginFailures(database, keys) {
+  if (!keys.length) return;
+  await database.query('DELETE FROM pos_login_attempts WHERE key=ANY($1::text[])', [keys.map(item => item.key)]);
+}
+
+function originAllowed(req) {
+  const origin = req.headers.get('origin');
+  if (!origin) return false;
+  try { return new URL(origin).origin === new URL(req.url).origin; } catch { return false; }
 }
 
 async function db() {
@@ -1868,14 +1933,43 @@ async function shopDetails(client, id) {
 }
 
 export async function POST(req) {
+  let channel = '';
+  let args = [];
+  let attemptKeys = [];
+  let database = null;
+  let login = false;
+  let cookieName = '';
   try {
     if (req.method !== 'POST') return Response.json({ok: false, error: 'Method not allowed'}, {status: 405});
-    const body = await req.json();
-    const channel = String(body.channel || '');
-    const args = Array.isArray(body.args) ? body.args : [];
-    const session = verify(body.token);
+    if (!originAllowed(req) || !String(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
+      throw httpError('Request origin rejected.', 403);
+    }
+    const rawBody = await req.text();
+    if (Buffer.byteLength(rawBody, 'utf8') > 4_000_000) throw httpError('Request body is too large.', 413);
+    let body;
+    try { body = JSON.parse(rawBody || '{}'); } catch { throw httpError('Request body must be valid JSON.', 400); }
+    channel = String(body.channel || '');
+    args = Array.isArray(body.args) ? body.args : [];
+    login = channel === 'platform:admin:login' || channel === 'db:user:authenticate';
+    if (login && (String(args[0] || '').length > 160 || String(args[1] || '').length > 160)) {
+      throw httpError('Invalid username or password.', 401);
+    }
+    const platformRoute = channel.startsWith('platform:admin:');
+    cookieName = platformRoute ? 'ng_admin_session' : 'ng_pos_session';
+    const session = verify(cookieToken(req, cookieName));
+    if (login) {
+      database = await db();
+      attemptKeys = loginAttemptKeys(req, channel, args);
+      await assertLoginNotLocked(database, attemptKeys);
+    }
     let result;
     if (channel.startsWith('platform:admin:')) {
+      if (channel === 'platform:admin:logout') {
+        return Response.json({ok: true, result: {success: true}}, {headers: {
+          'Cache-Control': 'no-store',
+          'Set-Cookie': sessionCookie(cookieName, '', 0)
+        }});
+      }
       result = await platformHandler(channel, args, session);
     } else if (channel === 'db:user:authenticate') {
       const company = await findCompany(args[2]);
@@ -1896,18 +1990,59 @@ export async function POST(req) {
         companySchema: company.schema_name,
         pages: Array.isArray(company.pages_json) ? company.pages_json : safeJson(company.pages_json, COMPANY_PAGES)
       };
-      assertCompanyPageAccess(activeSession, channel, args);
-      result = await withCompany(company, client => handler(channel, args, activeSession, client));
+      result = await withCompany(company, async client => {
+        const {rows} = await client.query(
+          'SELECT id,username,role,permissions,status FROM pos_users WHERE id=$1',
+          [activeSession.id]
+        );
+        const currentUser = rows[0];
+        if (!currentUser || currentUser.status !== 'active') throw httpError('Please sign in again.', 401);
+        const currentSession = {
+          ...activeSession,
+          username: currentUser.username,
+          role: currentUser.role,
+          permissions: currentUser.permissions || '[]'
+        };
+        assertCompanyPageAccess(currentSession, channel, args);
+        return handler(channel, args, currentSession, client);
+      });
     }
-    return Response.json({ok: true, result});
+    const headers = new Headers({'Cache-Control': 'no-store'});
+    if (login) {
+      await clearLoginFailures(database, attemptKeys);
+      const {token, ...publicResult} = result;
+      if (typeof token !== 'string' || !token) throw httpError('Sign-in failed.', 500);
+      headers.append('Set-Cookie', sessionCookie(cookieName, token));
+      result = publicResult;
+    } else if (channel === 'db:user:logout') {
+      headers.append('Set-Cookie', sessionCookie(cookieName, '', 0));
+    }
+    return Response.json({ok: true, result}, {headers});
   } catch (error) {
-    const status = error.status || (error.code === '23505' ? 409 : 500);
+    const status = error.status || (error instanceof SyntaxError ? 400 : error.code === '23505' ? 409 : 500);
+    if (login && database && status === 401) {
+      await recordLoginFailure(database, attemptKeys).catch(logError => console.error('Could not record failed login:', logError));
+      return Response.json({ok: false, error: 'Invalid username or password.'}, {status: 401, headers: {'Cache-Control': 'no-store'}});
+    }
     if (status === 500) console.error(error);
-    return Response.json({ok: false, error: status === 500 ? 'Server error.' : error.message}, {status});
+    const headers = new Headers({'Cache-Control': 'no-store'});
+    if (status === 401 && !login && cookieName) headers.append('Set-Cookie', sessionCookie(cookieName, '', 0));
+    const message = status === 500 ? 'Server error.' : login && status === 503 ? 'Sign-in is temporarily unavailable.' : error.message;
+    return Response.json({ok: false, error: message}, {status, headers});
   }
 }
 
-export {normalizeLineItems, stockDeltas};
+export {
+  normalizeLineItems,
+  stockDeltas,
+  cookieToken,
+  sessionCookie,
+  originAllowed,
+  loginAttemptKeys,
+  assertLoginNotLocked,
+  recordLoginFailure,
+  clearLoginFailures
+};
 
 export function validatePaymentProof(value) {
   if(!value)return null;

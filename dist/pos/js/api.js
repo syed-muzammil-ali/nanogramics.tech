@@ -82,7 +82,8 @@ class APIBridge {
       response = await fetch('/api/pos', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({channel, args, token: this.getSession()?.token || null})
+        credentials: 'same-origin',
+        body: JSON.stringify({channel, args})
       });
     } catch (cause) {
       const error = new Error('The POS server is unreachable.');
@@ -92,6 +93,7 @@ class APIBridge {
     }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload.ok === false) {
+      if (response.status === 401) sessionStorage.removeItem('auth_session');
       const error = new Error(payload.error || `POS API failed: ${response.status}`);
       error.status = response.status;
       throw error;
