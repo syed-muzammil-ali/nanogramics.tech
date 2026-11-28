@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function createApi(open) {
-  const window = {open, addEventListener() {}, dispatchEvent() {}};
+  const timers = [];
+  const window = {open, addEventListener() {}, dispatchEvent() {}, setTimeout(callback) { timers.push(callback); }};
   const context = vm.createContext({
     window,
     navigator: {onLine: true},
@@ -17,7 +18,7 @@ function createApi(open) {
   });
   const source = fs.readFileSync(path.join(__dirname, 'api.js'), 'utf8');
   vm.runInContext(source, context);
-  return window.API;
+  return {api: window.API, timers};
 }
 
 test('print receipt closes its print window after the print dialog finishes', async () => {
@@ -34,16 +35,38 @@ test('print receipt closes its print window after the print dialog finishes', as
     print() {},
     close() { closed = true; }
   };
-  const result = await createApi(() => popup).printHtml('<p>receipt</p>');
+  const {api, timers} = createApi(() => popup);
+  const result = await api.printHtml('<p>receipt</p>');
   assert.equal(result.success, true);
   assert.equal(result.browserPrint, true);
   assert.equal(closed, false, 'keep the print window open while the user is printing');
   afterPrint();
   assert.equal(closed, true, 'close the print window after printing');
+  timers[0]();
+  assert.equal(closed, true, 'fallback close is safe after the afterprint event');
+});
+
+test('print receipt closes after print() returns even when afterprint is not fired', async () => {
+  let fallback;
+  let closed = false;
+  const popup = {
+    addEventListener() {},
+    document: {write() {}, close() {}},
+    focus() {},
+    print() {},
+    close() { closed = true; }
+  };
+  const {api, timers} = createApi(() => popup);
+  await api.printHtml('<p>receipt</p>');
+  fallback = timers[0];
+  assert.equal(closed, false, 'keep popup until the print call has returned');
+  fallback();
+  assert.equal(closed, true, 'fallback closes popup without an afterprint event');
 });
 
 test('print receipt reports a blocked popup without throwing', async () => {
-  const result = await createApi(() => null).printHtml('<p>receipt</p>');
+  const {api} = createApi(() => null);
+  const result = await api.printHtml('<p>receipt</p>');
   assert.equal(result.success, false);
   assert.equal(result.errorType, 'Pop-up blocked');
 });

@@ -117,11 +117,20 @@ class APIBridge {
   static async printHtml(html) {
     const printWindow = window.open('', '_blank', 'width=420,height=720');
     if (!printWindow) return {success: false, errorType: 'Pop-up blocked'};
-    printWindow.addEventListener('afterprint', () => printWindow.close(), {once: true});
+    let closed = false;
+    const closePrintWindow = () => {
+      if (closed) return;
+      closed = true;
+      try { if (!printWindow.closed) printWindow.close(); } catch {}
+    };
+    printWindow.addEventListener('afterprint', closePrintWindow, {once: true});
     printWindow.document.write(html);
     printWindow.document.close();
     printWindow.focus();
     printWindow.print();
+    // Some Chrome/OS print dialogs don't dispatch afterprint to the child window.
+    // print() returns when the dialog is dismissed in those browsers.
+    window.setTimeout(closePrintWindow, 0);
     return {success: true, browserPrint: true};
   }
 
