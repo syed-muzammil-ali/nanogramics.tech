@@ -117,6 +117,7 @@ class APIBridge {
   static async printHtml(html) {
     const printWindow = window.open('', '_blank', 'width=420,height=720');
     if (!printWindow) return {success: false, errorType: 'Pop-up blocked'};
+    printWindow.addEventListener('afterprint', () => printWindow.close(), {once: true});
     printWindow.document.write(html);
     printWindow.document.close();
     printWindow.focus();
