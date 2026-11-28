@@ -299,7 +299,7 @@ class SalesManager {
       tax:            0,
       total:          this.total,
       payment_method: paymentMethod,
-      payment_status: 'paid',
+      payment_status: document.getElementById('sale-payment-status')?.value || 'paid',
       notes:          ''
     };
   }
@@ -475,13 +475,66 @@ class SalesManager {
     // Clear Cart
     document.getElementById('btn-clear-cart')?.addEventListener('click', () => this.clearCart());
 
-    // F9 — save + print
-    document.addEventListener('keydown', async e => {
+    // POS shortcuts. Ctrl+ArrowRight/Left also cycles tabs because browsers reserve Ctrl+Tab.
+    document.addEventListener('keydown', e => {
+      const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
+      const key = String(e.key || '').toLowerCase();
+      const salesActive = document.getElementById('tab-sales')?.classList.contains('active');
+      const dialogOpen = !!document.querySelector('dialog[open]');
+      const editable = e.target?.matches?.('input, textarea, select, [contenteditable="true"]');
+
+      if (ctrl && (key === 'tab' || key === 'arrowright' || key === 'arrowleft') && auth.isLoggedIn() && !dialogOpen) {
+        const buttons = [...document.querySelectorAll('.nav-button')].filter(button => !button.disabled && button.getClientRects().length);
+        if (buttons.length > 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          const current = buttons.findIndex(button => button.classList.contains('active'));
+          const direction = key === 'arrowleft' ? -1 : 1;
+          buttons[(Math.max(0, current) + direction + buttons.length) % buttons.length].click();
+        }
+        return;
+      }
+
+      if (!salesActive || !auth.isLoggedIn() || dialogOpen) return;
+      const focusField = id => {
+        const field = document.getElementById(id);
+        if (!field || field.disabled) return;
+        e.preventDefault();
+        field.focus();
+        field.select?.();
+      };
+
+      if (ctrl && key === 'd') return focusField('sale-discount');
+      if (ctrl && key === 'r') return focusField('cash-received');
+      if (ctrl && e.shiftKey && key === 's') return focusField('search-product');
+      if (ctrl && key === 'p') {
+        e.preventDefault();
+        const status = document.getElementById('sale-payment-status');
+        if (status) status.value = 'paid';
+        showToast('Payment marked as paid', 'success');
+        return;
+      }
+      if (ctrl && key === 'delete') {
+        e.preventDefault();
+        this.clearCart();
+        return;
+      }
+      if (!ctrl && !e.altKey && !e.metaKey && key === 'c' && !editable) {
+        const method = document.getElementById('payment-method');
+        if (method && method.value !== 'cash') {
+          e.preventDefault();
+          method.value = 'cash';
+          method.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+        return;
+      }
+
+      // F9 — save + print
       if (e.key === 'F9' && document.getElementById('tab-sales')?.classList.contains('active') && auth.isLoggedIn() && !document.querySelector('dialog[open]')) {
         e.preventDefault();
         this.completeSale(true);
       }
-    });
+    }, true);
   }
 
   captureBarcode(event) {
