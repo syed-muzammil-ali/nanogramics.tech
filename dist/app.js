@@ -55,7 +55,7 @@ document.querySelectorAll('a[href^="mailto:"]').forEach(link=>link.addEventListe
   const compose=window.open(gmail.toString(),'_blank','noopener,noreferrer');
   if(!compose)window.location.href=mailto;
 }));
-const revealSelectors='.section-heading,.hero-copy,.hero-visual,.expertise-strip,.service,.work-link,.studio-statement>*,.process-grid article,.contact-copy,.contact form,.projects-toolbar,.project-filters,.project-card,.concept-divider,.clients-cta>*,.services-close>*';
+const revealSelectors='.section-heading,.hero-copy,.hero-visual,.expertise-strip,.service,.work-link,.scroll-story-copy,.scroll-story-step,.scroll-story-card,.studio-statement>*,.process-grid article,.contact-copy,.contact form,.projects-toolbar,.project-filters,.project-card,.concept-divider,.clients-cta>*,.services-close>*';
 document.querySelectorAll(revealSelectors).forEach(item=>{
   if(!item.classList.contains('reveal'))item.classList.add('reveal');
 });
@@ -70,6 +70,23 @@ if(revealItems.length){
       revealObserver.unobserve(entry.target);
     }),{threshold:.14,rootMargin:'0px 0px -8%'});
     revealItems.forEach(item=>revealObserver.observe(item));
+  }
+}
+
+const storySteps=[...document.querySelectorAll('[data-story-step]')];
+if(storySteps.length){
+  const stageLabel=document.getElementById('story-stage-label'),stageTitle=document.getElementById('story-stage-title'),stageCopy=document.getElementById('story-stage-copy'),progress=document.querySelector('.story-progress span'),stage=document.querySelector('.scroll-story-visual');
+  const storyCopy=[['01 / WORKFLOW FIRST','One clear view of the work.','Useful tools should fit the team using them.'],['02 / DESIGNED FOR PEOPLE','Make everyday actions feel simple.','A thoughtful interface helps teams move with confidence.'],['03 / READY TO GROW','Launch a strong first version.','Build a clear foundation for what comes next.']];
+  const activateStoryStep=index=>{
+    storySteps.forEach((step,i)=>{const active=i===index;step.classList.toggle('is-active',active);if(active)step.setAttribute('aria-current','step');else step.removeAttribute('aria-current');});
+    if(stageLabel)stageLabel.textContent=storyCopy[index][0];if(stageTitle)stageTitle.textContent=storyCopy[index][1];if(stageCopy)stageCopy.textContent=storyCopy[index][2];if(progress)progress.style.width=`${((index+1)/storySteps.length)*100}%`;
+  };
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){activateStoryStep(0);}
+  else{
+    const storyObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting)activateStoryStep(Number(entry.target.dataset.storyStep));}),{rootMargin:'-42% 0px -42% 0px',threshold:0});
+    storySteps.forEach(step=>storyObserver.observe(step));
+    let storyFrame=0;
+    window.addEventListener('scroll',()=>{if(storyFrame)return;storyFrame=requestAnimationFrame(()=>{storyFrame=0;if(!stage)return;const bounds=stage.getBoundingClientRect();const progressValue=Math.min(1,Math.max(0,(window.innerHeight-bounds.top)/(window.innerHeight+bounds.height)));stage.style.setProperty('--story-shift',`${(0.5-progressValue)*24}px`);});},{passive:true});
   }
 }
 

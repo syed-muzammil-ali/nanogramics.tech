@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /pos
+
+Sitemap: https://nanogramics-tech.vercel.app/sitemap.xml

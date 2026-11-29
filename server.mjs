@@ -43,8 +43,11 @@ async function sendWebResponse(res, response) {
 }
 
 async function serveStatic(pathname, res) {
+  const servicePage = pathname.match(/^\/services\/([a-z0-9-]+)\/?$/i);
   const staticPath = pathname === '/'
     ? '/index.html'
+    : servicePage
+      ? `/services/${servicePage[1]}/index.html`
     : (pathname === '/pos' || pathname === '/pos/'
       ? '/pos/index.html'
       : (pathname === '/admin' || pathname === '/admin/' ? '/admin/index.html' : pathname));

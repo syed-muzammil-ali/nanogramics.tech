@@ -3,6 +3,8 @@
   "framework": null,
   "outputDirectory": "dist",
   "rewrites": [
+    {"source": "/services/:slug", "destination": "/services/:slug/index.html"},
+    {"source": "/services/:slug/", "destination": "/services/:slug/index.html"},
     {"source": "/admin", "destination": "/admin/index.html"},
     {"source": "/admin/", "destination": "/admin/index.html"},
     {"source": "/pos", "destination": "/pos/index.html"},
