@@ -955,7 +955,8 @@ class OnlineOrdersManager {
       total:      order.total    || 0,
       copies:     2,
       copyLabels: ['— Shop Copy —', '— Customer Copy —'],
-      extraInfo
+      extraInfo,
+      companyName: auth.getCurrentUser()?.companyName || ''
     });
 
     try {

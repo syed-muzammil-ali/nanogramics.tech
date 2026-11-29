@@ -49,6 +49,7 @@
     <form id="company-form">
       <div class="dialog-head"><div><p class="eyebrow">COMPANY WORKSPACE</p><h2 id="dialog-title">Create company</h2></div><button type="button" class="icon-button" id="close-dialog">✕</button></div>
       <input type="hidden" name="id">
+      <div id="company-step">
       <div class="form-grid">
         <label>Company name<input name="name" maxlength="160" required placeholder="e.g. Lajpal Brand Hub"></label>
         <label>Plan<select name="plan"><option>VIP</option><option>Standard</option><option>Trial</option></select></label>
@@ -60,10 +61,46 @@
       </div>
       <div class="module-head"><div><h3>Enabled POS modules</h3><p class="muted">Choose what this company can access.</p></div><button type="button" id="select-all">Select all</button></div>
       <div id="modules" class="modules"></div>
+      </div>
+      <section id="receipt-step" class="receipt-step" hidden>
+        <div class="receipt-step-head"><div><p class="eyebrow">RECEIPT DESIGN</p><h3>Make this company’s bill</h3><p class="muted">Start with the Nanogramics thermal receipt or customize the text, logo, color and QR placement. Preview updates as you edit.</p></div><span class="receipt-step-count">Step 2 of 2</span></div>
+        <div class="receipt-layout">
+          <div class="receipt-controls">
+            <label>Starting design<select name="receiptTemplate" id="receipt-template"><option value="nanogramics">Nanogramics thermal template</option><option value="custom">Blank editable receipt</option></select></label>
+            <label>Receipt heading<input name="receiptTitle" value="Sales Receipt" maxlength="60"></label>
+            <label>Brand name<input name="receiptBrandName" value="Nanogramics" maxlength="80"></label>
+            <label>Receipt logo <span class="muted">(PNG/JPG/WebP up to 250 KB)</span><input name="receiptLogoFile" id="receipt-logo-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <label>Phone<input name="receiptPhone" maxlength="80"></label>
+            <label>Address<input name="receiptAddress" maxlength="180"></label>
+            <label>Website<input name="receiptWebsite" value="https://nanogramics-tech.vercel.app" maxlength="180"></label>
+            <label>Social links / extra line<input name="receiptSocial" maxlength="120" placeholder="Facebook · Instagram"></label>
+            <label>Thank-you message<input name="receiptThankYou" value="Thank you for shopping at {company}!" maxlength="140"></label>
+            <label>Accent color<input name="receiptAccent" id="receipt-accent" type="color" value="#202638"></label>
+            <label>QR section<input type="text" value="QR links to the Nanogramics website" readonly><small class="muted">The QR code is verified and opens the Nanogramics website.</small></label>
+          </div>
+          <div class="receipt-preview-wrap"><div class="receipt-preview-label">LIVE 80 MM PREVIEW</div><iframe id="receipt-preview" title="Receipt live preview" sandbox=""></iframe></div>
+        </div>
+      </section>
       <p id="form-error" class="error" role="alert"></p>
-      <footer><button type="button" id="cancel">Cancel</button><button type="submit" class="primary" id="save-company">Create company →</button></footer>
+      <footer><button type="button" id="cancel">Cancel</button><button type="button" id="receipt-back" hidden>← Company details</button><button type="button" class="primary" id="receipt-next">Design receipt →</button><button type="submit" class="primary" id="save-company" hidden>Create company →</button></footer>
     </form>
   </dialog>
-  <script src="/admin/admin.js?v=3"></script>
+  <style>
+    dialog:has(.receipt-step:not([hidden])){width:min(1120px,97vw)}
+    .receipt-step-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin:8px 0 18px}
+    .receipt-step-head h3{margin:0 0 5px}.receipt-step-head p{margin:0}
+    .receipt-step-count,.receipt-preview-label{font-size:10px;font-weight:800;letter-spacing:1.2px;color:#7a66ca;white-space:nowrap}
+    .receipt-layout{display:grid;grid-template-columns:minmax(300px,.8fr) minmax(360px,1.2fr);gap:22px}
+    .receipt-controls{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-content:start}
+    .receipt-controls label{font-size:12px;font-weight:700}.receipt-controls input,.receipt-controls select{display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce0e9;border-radius:8px;background:#fff;color:#1f2638}
+    .receipt-controls label:nth-child(1),.receipt-controls label:nth-child(4),.receipt-controls label:nth-child(8),.receipt-controls label:nth-child(9),.receipt-controls label:nth-child(10){grid-column:1/-1}
+    .receipt-controls input[type=color]{height:42px;padding:4px}.receipt-controls label small{display:block;font-weight:400}
+    .receipt-preview-wrap{border:1px solid #e7e9f0;border-radius:12px;background:#f6f7fb;padding:12px;min-width:0}
+    .receipt-preview-label{margin-bottom:8px}.receipt-preview-wrap iframe{display:block;width:100%;height:610px;border:0;border-radius:8px;background:#e8e0d0}
+    @media(max-width:800px){dialog:has(.receipt-step:not([hidden])){width:97vw}.receipt-layout{grid-template-columns:1fr}.receipt-preview-wrap iframe{height:540px}}
+  </style>
+  <script src="/pos/js/utils.js?v=5"></script>
+  <script src="/pos/js/thermalReceipt.js?v=7"></script>
+  <script src="/admin/admin.js?v=5"></script>
 </body>
 </html>

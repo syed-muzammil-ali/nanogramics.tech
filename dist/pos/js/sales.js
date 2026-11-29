@@ -405,7 +405,8 @@ class SalesManager {
       delivery:     sale.delivery      || 0,
       total:        sale.total,
       copies:       1,
-      extraInfo:    []
+      extraInfo:    [],
+      companyName:  auth.getCurrentUser()?.companyName || ''
     });
 
     try {

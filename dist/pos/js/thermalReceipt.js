@@ -23,8 +23,29 @@ function buildThermalReceipt({
   total      = 0,
   copies     = 1,
   copyLabels = [],
-  extraInfo  = []
+  extraInfo  = [],
+  receiptDesign = (typeof window !== 'undefined' ? window.POSReceiptDesign : null),
+  companyName = ''
 }) {
+
+  const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const design = receiptDesign && typeof receiptDesign === 'object' ? receiptDesign : null;
+  const safeLogo = value => {
+    const url = String(value || '');
+    return /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(url) || /^\/(?!\/)[a-z0-9/_-]+\.(?:png|jpe?g|webp|svg)$/i.test(url) || /^https:\/\/[a-z0-9.-]+(?::\d+)?\/[a-z0-9/_?&=.#%-]*$/i.test(url) ? url : '';
+  };
+  const logoUrl = design ? safeLogo(design.logo) : '';
+  const brandName = design ? safe(design.brandName || 'Nanogramics') : 'LAJPAL BRAND HUB';
+  const website = design ? safe(design.website || 'https://nanogramics-tech.vercel.app') : 'www.lajpalbrandhub.com';
+  const phone = design ? safe(design.phone || '') : '+92 311 1122998';
+  const address = design ? safe(design.address || '') : 'Karimabad, Karachi';
+  const social = design ? safe(design.social || '') : 'fb: lajpalbrandhub | ig: lajpalbrandhub';
+  const thankYou = design ? safe(String(design.thankYou || 'Thank you for shopping!').replaceAll('{company}', companyName || brandName)) : 'Thank you for shopping at Lajpal Brand Hub!';
+  const qrCaption = design ? safe(design.qrCaption || 'Scan to visit Nanogramics') : 'Scan to Review Us';
+  const accent = design && /^#[0-9a-f]{6}$/i.test(design.accent || '') ? design.accent : '#202638';
+  const qrSource = design ? '/pos/assets/branding/nanogramics-qr.png' : QR_REVIEW_SRC;
+  const logoMarkup = logoUrl ? '<img class="logo-img" src="' + safe(logoUrl) + '" alt="' + brandName + '">' : '';
+  const effectiveReceiptTitle = safe(design?.title || receiptTitle);
 
   function copyHTML(label) {
     label = label || '';
@@ -60,16 +81,16 @@ function buildThermalReceipt({
 
       /* ── LOGO ── */
       + '<div class="logo-wrap">'
-      +   '<div class="logo-lbh">LBH</div>'
-      +   '<div class="logo-name">LAJPAL BRAND HUB</div>'
-      +   '<div class="logo-url">www.lajpalbrandhub.com</div>'
-      +   '<div class="logo-detail">+92 311 1122998</div>'
-      +   '<div class="logo-detail">Karimabad, Karachi</div>'
-      +   '<div class="logo-social">fb: lajpalbrandhub &nbsp;|&nbsp; ig: lajpalbrandhub</div>'
+      +   (design ? logoMarkup : '<div class="logo-lbh">LBH</div>')
+      +   '<div class="logo-name" style="color:' + accent + '">' + brandName + '</div>'
+      +   '<div class="logo-url">' + website + '</div>'
+      +   (phone ? '<div class="logo-detail">' + phone + '</div>' : '')
+      +   (address ? '<div class="logo-detail">' + address + '</div>' : '')
+      +   (social ? '<div class="logo-social">' + social + '</div>' : '')
       + '</div>'
 
       /* ── badge ── */
-      + '<div class="badge">' + receiptTitle + '</div>'
+      + '<div class="badge" style="border-color:' + accent + ';color:' + accent + '">' + effectiveReceiptTitle + '</div>'
 
       /* ── meta ── */
       + '<div class="meta-block">'
@@ -120,27 +141,27 @@ function buildThermalReceipt({
       + '<hr class="solid" style="margin-top:8px">'
 
       /* ── QR review ── */
-      + '<div class="sec-ttl">Review Us</div>'
+      + '<div class="sec-ttl">' + (design ? qrCaption : 'Review Us') + '</div>'
       + '<hr class="dash">'
       + '<div class="qr-wrap">'
-      +   '<img src="' + QR_REVIEW_SRC + '" alt="QR">'
-      +   '<div class="qr-txt">&#128247; Scan to Review Us</div>'
-      +   '<div class="qr-sub">Your feedback matters to us!</div>'
+      +   '<img src="' + safe(qrSource) + '" alt="QR">'
+      +   '<div class="qr-txt">&#128247; ' + qrCaption + '</div>'
+      +   '<div class="qr-sub">' + (design ? safe(design.qrUrl || 'https://nanogramics-tech.vercel.app/') : 'Your feedback matters to us!') + '</div>'
       + '</div>'
 
       + '<hr class="solid" style="margin-top:8px">'
 
       /* ── footer ── */
       + '<div class="footer">'
-      +   '<div>Thank you for shopping at Lajpal Brand Hub!</div>'
-      +   '<div style="margin-top:3px">www.lajpalbrandhub.com</div>'
+      +   '<div>' + thankYou + '</div>'
+      +   '<div style="margin-top:3px">' + website + '</div>'
       + '</div>'
 
       + '<hr class="dash" style="margin-top:6px">'
 
       + '<div class="dev">'
       +   'Software Developed by Nanogramics<br>'
-      +   '+92 3163294535'
+      +   (design ? 'Software Developed by Nanogramics' : '+92 3163294535')
       + '</div>'
 
       + '</div>';
@@ -203,6 +224,7 @@ function buildThermalReceipt({
 
     /* ─ logo ─ */
     .logo-wrap   { text-align: center; padding-bottom: 6px; }
+    .logo-img { display:block; max-width:36mm; max-height:22mm; object-fit:contain; margin:0 auto 3px; }
     .logo-lbh    {
       font-family: Georgia, 'Times New Roman', serif;
       font-size: 36px;

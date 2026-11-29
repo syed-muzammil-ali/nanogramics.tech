@@ -21,6 +21,14 @@ async function initializeApp() {
 
     // Initialize modules
     console.log('Initializing modules...');
+
+    try {
+      const savedReceipt = await API.getSetting('receipt_design');
+      window.POSReceiptDesign = savedReceipt ? JSON.parse(savedReceipt) : null;
+    } catch (error) {
+      window.POSReceiptDesign = null;
+      console.warn('Could not load company receipt design:', error);
+    }
     
     // Make sure all modules are initialized
     const modules = [];
