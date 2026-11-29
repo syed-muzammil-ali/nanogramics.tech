@@ -608,6 +608,22 @@ function checkedReceiptDesign(value = {}) {
   if (website && !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_?&=.#%-]*)?$/i.test(website)) throw httpError('Receipt website must use a valid HTTPS address.');
   const accent = text('accent', 7, '#202638');
   if (!/^#[0-9a-f]{6}$/i.test(accent)) throw httpError('Receipt accent color is invalid.');
+  const hexColor = (key, fallback) => { const color = text(key, 7, fallback); if (!/^#[0-9a-f]{6}$/i.test(color)) throw httpError(`Receipt ${key} color is invalid.`); return color; };
+  const alignments = {};
+  for (const section of ['brand','contact','title','items','totals','qr','footer','social']) {
+    const alignment = value.alignments?.[section];
+    alignments[section] = ['left','center','right'].includes(alignment) ? alignment : (section === 'items' || section === 'totals' ? 'left' : 'center');
+  }
+  const layout = Array.isArray(value.layout) ? value.layout.filter(x => ['brand','contact','title','items','totals','social','qr','footer'].includes(x)) : [];
+  const uniqueLayout = [...new Set(layout)];
+  for (const section of ['brand','contact','title','items','totals','social','qr','footer']) if (!uniqueLayout.includes(section)) uniqueLayout.push(section);
+  const socials = (Array.isArray(value.socials) ? value.socials : []).slice(0, 5).map(item => {
+    const platform = String(item?.platform || '').toLowerCase();
+    const url = String(item?.url || '').trim().slice(0, 180);
+    if (!['facebook','instagram','tiktok','youtube','whatsapp','x'].includes(platform)) throw httpError('Receipt social platform is invalid.');
+    if (url && !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_?&=.#%-]*)?$/i.test(url)) throw httpError('Social links must use HTTPS.');
+    return { platform, url, enabled: item?.enabled !== false };
+  });
   const design = {
     template: value.template === 'custom' ? 'custom' : 'nanogramics',
     title: text('title', 60, 'Sales Receipt'),
@@ -619,6 +635,15 @@ function checkedReceiptDesign(value = {}) {
     social: text('social', 120),
     thankYou: text('thankYou', 140, 'Thank you for shopping at {company}!'),
     accent,
+    fontFamily: ['Courier New','Arial','Georgia','Verdana','Tahoma'].includes(value.fontFamily) ? value.fontFamily : 'Courier New',
+    fontSize: Math.min(14, Math.max(8, Number(value.fontSize) || 11)),
+    logoWidth: Math.min(60, Math.max(20, Number(value.logoWidth) || 36)),
+    textColor: hexColor('text', '#111111'),
+    paperColor: hexColor('paper', '#ffffff'),
+    alignments,
+    layout: uniqueLayout,
+    socials,
+    socialOrder: (Array.isArray(value.socialOrder) ? value.socialOrder : ['facebook','instagram','tiktok','youtube','whatsapp','x']).filter(platform => ['facebook','instagram','tiktok','youtube','whatsapp','x'].includes(platform)).slice(0, 6),
     qrUrl: 'https://nanogramics-tech.vercel.app/',
     qrCaption: 'Scan to visit Nanogramics'
   };
