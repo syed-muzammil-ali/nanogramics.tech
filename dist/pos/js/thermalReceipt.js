@@ -216,6 +216,9 @@ function buildThermalReceipt({
       background: var(--receipt-paper, #fff);
       padding: 6mm 3mm 7mm;
       box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+      font-family: var(--receipt-font, 'Courier New'), Courier, monospace;
+      font-size: var(--receipt-size, 11px);
+      color: var(--receipt-text, #000);
     }
 
     .design-items .items-hdr,.design-items .items-lbl { text-align: inherit; }
@@ -229,7 +232,7 @@ function buildThermalReceipt({
 
     /* ─ logo ─ */
     .logo-wrap   { text-align: center; padding-bottom: 6px; }
-    .logo-img { display:block; max-width:36mm; max-height:22mm; object-fit:contain; margin:0 auto 3px; }
+    .logo-img { display:block; max-width:100%; max-height:22mm; object-fit:contain; margin:0 auto 3px; }
     .logo-lbh    {
       font-family: Georgia, 'Times New Roman', serif;
       font-size: 36px;
