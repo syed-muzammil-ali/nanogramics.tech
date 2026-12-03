@@ -1,3 +1,27 @@
+let loginLockTimer = null;
+let loginLockSeconds = 0;
+
+function startLoginLockCountdown(seconds, errorEl, button) {
+  clearInterval(loginLockTimer);
+  loginLockSeconds = Math.max(1, Math.ceil(seconds));
+  button.disabled = true;
+  const tick = () => {
+    if (loginLockSeconds <= 0) {
+      clearInterval(loginLockTimer);
+      loginLockTimer = null;
+      button.disabled = false;
+      errorEl.textContent = 'You can try signing in again now.';
+      return;
+    }
+    const minutes = Math.floor(loginLockSeconds / 60);
+    const secondsLeft = String(loginLockSeconds % 60).padStart(2, '0');
+    errorEl.textContent = `Sign-in locked. Try again in ${minutes ? `${minutes}:` : ''}${secondsLeft}.`;
+    loginLockSeconds -= 1;
+  };
+  tick();
+  loginLockTimer = setInterval(tick, 1000);
+}
+
 /**
  * AUTHENTICATION MODULE (FRONTEND)
  *
@@ -265,12 +289,13 @@ async function handleLoginSubmit(event) {
       await initializeApp();
     }
   } catch (error) {
-    if (errorEl) errorEl.textContent = error.message;
+    if (error.lockSeconds > 0 && errorEl && submitBtn) startLoginLockCountdown(error.lockSeconds, errorEl, submitBtn);
+    else if (errorEl) errorEl.textContent = error.message;
     showToast(error.message, 'error');
   } finally {
     if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Sign in to workspace →';
+      submitBtn.textContent = loginLockSeconds > 0 ? 'Please wait…' : 'Sign in to workspace →';
+      if (loginLockSeconds <= 0) submitBtn.disabled = false;
     }
   }
 }

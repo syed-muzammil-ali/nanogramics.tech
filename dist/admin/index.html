@@ -38,6 +38,10 @@
       <div class="toolbar"><span><i></i> <b id="updated">Live platform data</b></span><button id="refresh">↻ Refresh</button></div>
       <p id="notice" class="notice" role="status"></p>
       <section id="metrics" class="metrics"></section>
+      <section class="panel" id="account-lockouts">
+        <div class="panel-head"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Locked POS accounts <span id="lock-count" class="pill">0</span></h2><p class="muted">Unlock an account here after repeated failed sign-in attempts.</p></div><button id="refresh-locks">↻ Refresh locks</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Company</th><th>Username</th><th>Role</th><th>Lock status</th><th>Action</th></tr></thead><tbody id="lock-rows"></tbody></table></div>
+      </section>
       <section class="panel" id="companies">
         <div class="panel-head"><div><p class="eyebrow">TENANTS</p><h2>Companies <span id="company-count" class="pill">0</span></h2></div><input id="search" type="search" placeholder="Search companies…"></div>
         <div class="table-wrap"><table><thead><tr><th>Company</th><th>Plan</th><th>Modules</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody id="company-rows"></tbody></table></div>

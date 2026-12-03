@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS pos_users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ
 );
+ALTER TABLE pos_users ADD COLUMN IF NOT EXISTS login_failed_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pos_users ADD COLUMN IF NOT EXISTS login_locked_until TIMESTAMPTZ;
+ALTER TABLE pos_users ADD COLUMN IF NOT EXISTS login_lock_stage INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pos_users ADD COLUMN IF NOT EXISTS login_permanently_blocked BOOLEAN NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS pos_categories (
   id BIGSERIAL PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
@@ -376,7 +380,7 @@ function loginAttemptKeys(req, channel, args) {
     ? String(args[2] || 'default').trim().normalize('NFC').toLowerCase().slice(0, 160)
     : 'platform';
   const keys = [];
-  if (username) keys.push({key: crypto.createHash('sha256').update(`account\\0${company}\\0${username}`).digest('hex'), limit: 8});
+  if (username && channel !== 'db:user:authenticate') keys.push({key: crypto.createHash('sha256').update(`account\\0${company}\\0${username}`).digest('hex'), limit: 8});
   const address = String(req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 100);
   if (address) keys.push({key: crypto.createHash('sha256').update(`ip\\0${address}`).digest('hex'), limit: 40});
   return keys;
@@ -442,6 +446,44 @@ async function clearLoginFailures(keys) {
 async function clearLoginFailuresWithClient(database, keys) {
   if (!keys.length) return;
   return database.query('DELETE FROM pos_login_attempts WHERE key=ANY($1::text[])', [keys.map(item => item.key)]);
+}
+
+async function authenticateCompanyUser(company, username, password) {
+  const normalizedUsername = String(username || '').trim();
+  const result = await withCompany(company, async client => {
+    const found = await client.query('SELECT * FROM pos_users WHERE username=$1 FOR UPDATE', [normalizedUsername]);
+    const row = found.rows[0];
+    if (!row) return {error: 'Invalid username or password.', status: 401};
+    if (row.status === 'inactive') return {error: 'Your account has been deactivated. Please contact an administrator.', status: 403};
+    if (row.login_permanently_blocked) return {error: 'This account is blocked. Contact your Super Admin to restore access.', status: 403};
+    if (row.login_locked_until && new Date(row.login_locked_until).getTime() > Date.now()) {
+      const lockSeconds = Math.max(1, Math.ceil((new Date(row.login_locked_until).getTime() - Date.now()) / 1000));
+      return {error: 'Too many failed attempts. Try again when the timer ends.', status: 429, lockSeconds};
+    }
+    if (!bcrypt.compareSync(String(password || ''), row.password_hash)) {
+      if (Number(row.login_lock_stage) >= 1) {
+        await client.query('UPDATE pos_users SET login_permanently_blocked=true,login_locked_until=NULL,login_failed_attempts=0,updated_at=now() WHERE id=$1', [row.id]);
+        return {error: 'This account is blocked after another failed attempt. Contact your Super Admin to restore access.', status: 403};
+      }
+      const failures = Number(row.login_failed_attempts || 0) + 1;
+      if (failures >= 3) {
+        await client.query('UPDATE pos_users SET login_failed_attempts=0,login_locked_until=now()+interval \'1 minute\',login_lock_stage=1,updated_at=now() WHERE id=$1', [row.id]);
+        return {error: 'Three sign-in attempts failed. Please wait 1 minute before trying again.', status: 429, lockSeconds: 60};
+      }
+      await client.query('UPDATE pos_users SET login_failed_attempts=$1,updated_at=now() WHERE id=$2', [failures, row.id]);
+      return {error: 'Invalid username or password.', status: 401};
+    }
+    await client.query('UPDATE pos_users SET login_failed_attempts=0,login_locked_until=NULL,login_lock_stage=0,login_permanently_blocked=false WHERE id=$1', [row.id]);
+    const sessionUser = {
+      id: row.id, username: row.username, role: row.role, designation: row.designation || '', description: row.description || '',
+      permissions: row.permissions || '[]', status: row.status || 'active', kind: 'tenant', companyId: company.id,
+      companyName: company.name, companySchema: company.schema_name,
+      pages: Array.isArray(company.pages_json) ? company.pages_json : safeJson(company.pages_json, COMPANY_PAGES)
+    };
+    return {user: {...sessionUser, token: sign(sessionUser)}};
+  });
+  if (result.error) throw Object.assign(new Error(result.error), {status: result.status, lockSeconds: result.lockSeconds});
+  return result.user;
 }
 
 function originAllowed(req) {
@@ -704,6 +746,39 @@ async function platformHandler(channel, args, user) {
     }
 
     requirePlatformAdmin(user);
+    if (channel === 'platform:admin:login-locks') {
+      const companies = (await client.query('SELECT id,name,schema_name FROM platform_companies ORDER BY name')).rows;
+      const locked = [];
+      for (const company of companies) {
+        await client.query(`SET LOCAL search_path TO ${quotedSchema(company.schema_name)}, public`);
+        await client.query("SELECT set_config('app.company_id', $1, true)", [company.id]);
+        await client.query("SELECT set_config('app.platform_access', 'false', true)");
+        const {rows} = await client.query(
+          `SELECT id,username,role,login_locked_until,login_permanently_blocked
+           FROM pos_users WHERE login_permanently_blocked=true OR login_locked_until>now() ORDER BY username`
+        );
+        locked.push(...rows.map(row => ({companyId: company.id, companyName: company.name, userId: row.id, username: row.username, role: row.role, lockedUntil: row.login_locked_until, permanentlyBlocked: row.login_permanently_blocked})));
+      }
+      await client.query('SET LOCAL search_path TO public');
+      await client.query("SELECT set_config('app.platform_access', 'true', true)");
+      return locked;
+    }
+    if (channel === 'platform:admin:unlock-user') {
+      const [companyId, userId] = args;
+      const company = (await client.query('SELECT id,schema_name FROM platform_companies WHERE id=$1', [companyId])).rows[0];
+      if (!company) throw httpError('Company not found.', 404);
+      await client.query(`SET LOCAL search_path TO ${quotedSchema(company.schema_name)}, public`);
+      await client.query("SELECT set_config('app.company_id', $1, true)", [company.id]);
+      await client.query("SELECT set_config('app.platform_access', 'false', true)");
+      const {rows} = await client.query(
+        `UPDATE pos_users SET login_failed_attempts=0,login_locked_until=NULL,login_lock_stage=0,login_permanently_blocked=false,updated_at=now()
+         WHERE id=$1 RETURNING username`, [userId]
+      );
+      if (!rows[0]) throw httpError('User not found.', 404);
+      await client.query('SET LOCAL search_path TO public');
+      await client.query("SELECT set_config('app.platform_access', 'true', true)");
+      return {success: true, username: rows[0].username};
+    }
     if (channel === 'platform:admin:overview') {
       const {rows} = await client.query('SELECT * FROM platform_companies ORDER BY is_system DESC, created_at DESC');
       return rows.map(publicCompany);
@@ -2137,13 +2212,7 @@ export async function POST(req) {
       result = await platformHandler(channel, args, session);
     } else if (channel === 'db:user:authenticate') {
       const company = await findCompany(args[2]);
-      const context = {
-        companyId: company.id,
-        companyName: company.name,
-        companySchema: company.schema_name,
-        pages: Array.isArray(company.pages_json) ? company.pages_json : safeJson(company.pages_json, COMPANY_PAGES)
-      };
-      result = await withCompany(company, client => handler(channel, args, context, client));
+      result = await authenticateCompanyUser(company, args[0], args[1]);
     } else {
       if (!session) throw httpError('Please sign in again.', 401);
       const company = await findCompany(session.companyId || 'default');
@@ -2191,7 +2260,7 @@ export async function POST(req) {
     const headers = new Headers({'Cache-Control': 'no-store'});
     if (status === 401 && !login && cookieName) headers.append('Set-Cookie', sessionCookie(cookieName, '', 0));
     const message = status === 500 ? 'Server error.' : login && status === 503 ? 'Sign-in is temporarily unavailable.' : error.message;
-    return Response.json({ok: false, error: message}, {status, headers});
+    return Response.json({ok: false, error: message, ...(Number.isFinite(error.lockSeconds) ? {lockSeconds: error.lockSeconds} : {})}, {status, headers});
   }
 }
 

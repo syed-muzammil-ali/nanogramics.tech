@@ -96,6 +96,7 @@ class APIBridge {
       if (response.status === 401) sessionStorage.removeItem('auth_session');
       const error = new Error(payload.error || `POS API failed: ${response.status}`);
       error.status = response.status;
+      error.lockSeconds = Number(payload.lockSeconds) || 0;
       throw error;
     }
     return payload.result;
