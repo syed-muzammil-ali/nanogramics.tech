@@ -186,6 +186,32 @@ class SalesManager {
     this.renderProducts();
   }
 
+  updateCartItemPrice(code, input) {
+    if (this.isSaving || !input || input.validity?.badInput || input.value.trim() === '') return;
+    const item = this.cart.find(i => i.code === code);
+    const value = Number(input.value);
+    if (!item || !Number.isFinite(value) || value < 0) return;
+    item.price = Math.round((value + Number.EPSILON) * 100) / 100;
+    this.updateSummary();
+    const row = input.closest('.cart-item');
+    const price = row?.querySelector('.cart-item-price-value');
+    const total = row?.querySelector('.pos-line-total strong');
+    if (price) price.textContent = formatCurrency(item.price);
+    if (total) total.textContent = `Rs ${formatCurrency(item.price * item.qty)}`;
+  }
+
+  commitCartItemPrice(code, input) {
+    const item = this.cart.find(i => i.code === code);
+    if (!item || !input) return;
+    if (!input.value.trim() || input.validity?.badInput || !Number.isFinite(Number(input.value)) || Number(input.value) < 0) {
+      this.renderCart();
+      this.updateSummary();
+      return;
+    }
+    this.updateCartItemPrice(code, input);
+    input.value = String(item.price);
+  }
+
   // ── RENDER CART ───────────────────────────────────────────────
 
   renderCart() {
@@ -207,7 +233,10 @@ class SalesManager {
         <div class="cart-item-info">
           <div class="cart-item-name">${this.escapeDisplay(item.name)}</div>
           <div class="pos-product-meta">${this.escapeDisplay([product.brand, product.size, product.variant, product.type].filter(Boolean).join(' · '))}</div>
-          <div class="cart-item-price">Unit price: Rs ${formatCurrency(item.price)}</div>
+          <label class="retail-price-editor">Unit price (Rs)
+            <input class="control-input retail-price-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Unit price for ${this.escapeDisplay(item.name)}" value="${Number(item.price)}" oninput="sales.updateCartItemPrice(${this.escapeDisplay(code)}, this)" onchange="sales.commitCartItemPrice(${this.escapeDisplay(code)}, this)" ${this.isSaving ? 'disabled' : ''}>
+          </label>
+          <div class="cart-item-price">Catalog price: Rs <span class="cart-item-price-value">${formatCurrency(product.price)}</span></div>
         </div>
         <div class="cart-item-controls">
           <button class="qty-button" aria-label="Decrease quantity" onclick="${this.escapeDisplay(`sales.updateCartItemQty(${code}, ${item.qty - 1})`)}">−</button>
@@ -317,7 +346,8 @@ class SalesManager {
     const invalidInput = ['sale-discount','sale-delivery','cash-received'].some(id => {
       const el=document.getElementById(id); return el && (el.validity?.badInput || !Number.isFinite(Number(el.value)) || Number(el.value)<0);
     });
-    if (invalidInput || this.discount > this.subtotal || !Number.isFinite(this.total)) {
+    const invalidPrice = this.cart.some(item => !Number.isFinite(item.price) || item.price < 0);
+    if (invalidInput || invalidPrice || this.discount > this.subtotal || !Number.isFinite(this.total)) {
       showToast('Check discount, delivery and cash amounts. Discount cannot exceed subtotal.', 'warning'); return;
     }
     if (document.getElementById('payment-method')?.value === 'cash' && this.cashReceived > 0 && this.cashReceived < this.total) {

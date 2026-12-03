@@ -1750,7 +1750,13 @@ async function createSale(client, sale, user) {
     if (existing) return {success: true, duplicate: true, message: 'Sale was already synced', invoiceId: sale.id};
     const {normalized} = await getProductMap(client, sale.items);
     const products = await applyInventoryDeltas(client, new Map(normalized.map(item => [item.code, item.qty])));
-    const items = canonicalItems(normalized, products);
+    const catalogItems = canonicalItems(normalized, products);
+    const suppliedPrices = new Map(sale.items.map(item => [String(item?.code || item?.id || '').trim(), item?.price]));
+    const items = sale.notes === 'WHOLESALE' ? catalogItems : catalogItems.map(item => {
+      const submitted = suppliedPrices.get(item.code);
+      if (submitted == null) return item;
+      return {...item, price: cents(submitted, 'Unit price') / 100};
+    });
     const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
     const discount = Math.max(0, num(sale.discount));
     const delivery = Math.max(0, num(sale.delivery));
