@@ -347,7 +347,10 @@ class SalesManager {
       const el=document.getElementById(id); return el && (el.validity?.badInput || !Number.isFinite(Number(el.value)) || Number(el.value)<0);
     });
     const invalidPrice = this.cart.some(item => !Number.isFinite(item.price) || item.price < 0);
-    if (invalidInput || invalidPrice || this.discount > this.subtotal || !Number.isFinite(this.total)) {
+    if (invalidPrice) {
+      showToast('Enter a valid unit price for every cart item.', 'warning'); return;
+    }
+    if (invalidInput || this.discount > this.subtotal || !Number.isFinite(this.total)) {
       showToast('Check discount, delivery and cash amounts. Discount cannot exceed subtotal.', 'warning'); return;
     }
     if (document.getElementById('payment-method')?.value === 'cash' && this.cashReceived > 0 && this.cashReceived < this.total) {
