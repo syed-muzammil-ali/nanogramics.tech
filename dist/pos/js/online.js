@@ -593,8 +593,7 @@ class OnlineOrdersManager {
                   style="background:#1e2a1e;color:#86efac;border:none;padding:5px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-family:'Outfit',sans-serif;">
                   ✏️ Edit
                 </button>
-                ${isAdmin ? `<button onclick="online.deleteOrder('${order.id}')"
-                  style="background:#7f1d1d;color:#fca5a5;border:none;padding:5px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-family:'Outfit',sans-serif;">
+                ${isAdmin ? `<button class="btn-danger btn-small" onclick="online.deleteOrder('${order.id}')">
                   🗑️ Delete
                 </button>` : ''}
               </div>
