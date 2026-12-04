@@ -639,60 +639,6 @@ function quotedSchema(value) {
   return `"${value}"`;
 }
 
-function checkedReceiptDesign(value = {}) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw httpError('Receipt design is invalid.');
-  const text = (key, max, fallback = '') => String(value[key] ?? fallback).trim().slice(0, max);
-  const logo = text('logo', 340000, '/assets/nanogramics-logo.png');
-  const validLogo = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(logo) || /^\/(?!\/)[a-z0-9/_-]+\.(?:png|jpe?g|webp|svg)$/i.test(logo);
-  const website = text('website', 180, 'https://nanogramics-tech.vercel.app');
-  if (!validLogo) throw httpError('Receipt logo must be a PNG, JPEG or WebP image.');
-  if (logo.startsWith('data:') && logo.length > 335000) throw httpError('Receipt logo must be no larger than 250 KB.');
-  if (website && !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_?&=.#%-]*)?$/i.test(website)) throw httpError('Receipt website must use a valid HTTPS address.');
-  const accent = text('accent', 7, '#202638');
-  if (!/^#[0-9a-f]{6}$/i.test(accent)) throw httpError('Receipt accent color is invalid.');
-  const hexColor = (key, fallback) => { const color = text(key, 7, fallback); if (!/^#[0-9a-f]{6}$/i.test(color)) throw httpError(`Receipt ${key} color is invalid.`); return color; };
-  const alignments = {};
-  for (const section of ['brand','contact','title','items','totals','qr','footer','social']) {
-    const alignment = value.alignments?.[section];
-    alignments[section] = ['left','center','right'].includes(alignment) ? alignment : (section === 'items' || section === 'totals' ? 'left' : 'center');
-  }
-  const layout = Array.isArray(value.layout) ? value.layout.filter(x => ['brand','contact','title','items','totals','social','qr','footer'].includes(x)) : [];
-  const uniqueLayout = [...new Set(layout)];
-  for (const section of ['brand','contact','title','items','totals','social','qr','footer']) if (!uniqueLayout.includes(section)) uniqueLayout.push(section);
-  const socials = (Array.isArray(value.socials) ? value.socials : []).slice(0, 5).map(item => {
-    const platform = String(item?.platform || '').toLowerCase();
-    const url = String(item?.url || '').trim().slice(0, 180);
-    if (!['facebook','instagram','tiktok','youtube','whatsapp','x'].includes(platform)) throw httpError('Receipt social platform is invalid.');
-    if (url && !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_?&=.#%-]*)?$/i.test(url)) throw httpError('Social links must use HTTPS.');
-    return { platform, url, enabled: item?.enabled !== false };
-  });
-  const design = {
-    template: value.template === 'custom' ? 'custom' : 'nanogramics',
-    title: text('title', 60, 'Sales Receipt'),
-    brandName: text('brandName', 80, 'Nanogramics'),
-    logo,
-    phone: text('phone', 80),
-    address: text('address', 180),
-    website,
-    social: text('social', 120),
-    thankYou: text('thankYou', 140, 'Thank you for shopping at {company}!'),
-    accent,
-    fontFamily: ['Courier New','Arial','Georgia','Verdana','Tahoma'].includes(value.fontFamily) ? value.fontFamily : 'Courier New',
-    fontSize: Math.min(14, Math.max(8, Number(value.fontSize) || 11)),
-    logoWidth: Math.min(60, Math.max(20, Number(value.logoWidth) || 36)),
-    textColor: hexColor('text', '#111111'),
-    paperColor: hexColor('paper', '#ffffff'),
-    alignments,
-    layout: uniqueLayout,
-    socials,
-    socialOrder: (Array.isArray(value.socialOrder) ? value.socialOrder : ['facebook','instagram','tiktok','youtube','whatsapp','x']).filter(platform => ['facebook','instagram','tiktok','youtube','whatsapp','x'].includes(platform)).slice(0, 6),
-    qrUrl: 'https://nanogramics-tech.vercel.app/',
-    qrCaption: 'Scan to visit Nanogramics'
-  };
-  if (JSON.stringify(design).length > 350000) throw httpError('Receipt design is too large.');
-  return design;
-}
-
 async function findCompany(value, {allowDefault = true} = {}) {
   const name = normalizedCompanyName(value);
   const {rows} = await withPlatformAccess(client => name
@@ -808,11 +754,6 @@ async function platformHandler(channel, args, user) {
         `INSERT INTO pos_users (username,password_hash,role,designation,description,permissions,status)
          VALUES ($1,$2,'admin','Company Administrator','Full company access','[]','active')`,
         [username, bcrypt.hashSync(password, 12)]
-      );
-      await client.query(
-        `INSERT INTO pos_settings (key,value) VALUES ('receipt_design',$1)
-         ON CONFLICT (key) DO UPDATE SET value=excluded.value`,
-        [JSON.stringify(checkedReceiptDesign(input.receiptDesign))]
       );
       await client.query("INSERT INTO pos_categories (name) VALUES ('Suits'),('Accessories'),('Single Pcs') ON CONFLICT DO NOTHING");
       await client.query("INSERT INTO pos_stock_locations (name,kind) VALUES ('Warehouse','warehouse'),('Main Shop','shop') ON CONFLICT DO NOTHING");

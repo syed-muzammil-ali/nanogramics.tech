@@ -53,7 +53,6 @@
     <form id="company-form">
       <div class="dialog-head"><div><p class="eyebrow">COMPANY WORKSPACE</p><h2 id="dialog-title">Create company</h2></div><button type="button" class="icon-button" id="close-dialog">✕</button></div>
       <input type="hidden" name="id">
-      <div id="company-step">
       <div class="form-grid">
         <label>Company name<input name="name" maxlength="160" required placeholder="e.g. Lajpal Brand Hub"></label>
         <label>Plan<select name="plan"><option>VIP</option><option>Standard</option><option>Trial</option></select></label>
@@ -65,57 +64,11 @@
       </div>
       <div class="module-head"><div><h3>Enabled POS modules</h3><p class="muted">Choose what this company can access.</p></div><button type="button" id="select-all">Select all</button></div>
       <div id="modules" class="modules"></div>
-      </div>
-      <section id="receipt-step" class="receipt-step" hidden>
-        <div class="receipt-step-head"><div><p class="eyebrow">RECEIPT DESIGN</p><h3>Make this company’s bill</h3><p class="muted">Start with the Nanogramics thermal receipt or customize the text, logo, color and QR placement. Preview updates as you edit.</p></div><span class="receipt-step-count">Step 2 of 2</span></div>
-        <div class="receipt-layout">
-          <div class="receipt-controls">
-            <label>Starting design<select name="receiptTemplate" id="receipt-template"><option value="nanogramics">Nanogramics thermal template</option><option value="custom">Blank editable receipt</option></select></label>
-            <label>Font<select name="receiptFont"><option>Courier New</option><option>Arial</option><option>Georgia</option><option>Verdana</option><option>Tahoma</option></select></label>
-            <label>Text size<input name="receiptFontSize" type="number" min="8" max="14" value="11"></label>
-            <label>Logo width (mm)<input name="receiptLogoWidth" type="number" min="20" max="60" value="36"></label>
-            <label>Receipt heading<input name="receiptTitle" value="Sales Receipt" maxlength="60"></label>
-            <label>Brand name<input name="receiptBrandName" value="Nanogramics" maxlength="80"></label>
-            <label>Receipt logo <span class="muted">(PNG/JPG/WebP up to 250 KB)</span><input name="receiptLogoFile" id="receipt-logo-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
-            <label>Phone<input name="receiptPhone" maxlength="80"></label>
-            <label>Address<input name="receiptAddress" maxlength="180"></label>
-            <label>Website<input name="receiptWebsite" value="https://nanogramics-tech.vercel.app" maxlength="180"></label>
-            <label>Social links / extra line<input name="receiptSocial" maxlength="120" placeholder="Facebook · Instagram"></label>
-            <label>Thank-you message<input name="receiptThankYou" value="Thank you for shopping at {company}!" maxlength="140"></label>
-            <label>Accent color<input name="receiptAccent" id="receipt-accent" type="color" value="#202638"></label>
-            <label>Text color<input name="receiptTextColor" type="color" value="#111111"></label>
-            <label>Paper color<input name="receiptPaperColor" type="color" value="#ffffff"></label>
-            <div class="receipt-wide-editor"><h4>Social icons and links</h4><p class="muted">Choose platforms and paste their HTTPS profile links.</p><div class="social-fields">
-              <label>Facebook<input name="socialFacebook" type="url" placeholder="https://facebook.com/yourpage"></label><label>Instagram<input name="socialInstagram" type="url" placeholder="https://instagram.com/yourpage"></label><label>TikTok<input name="socialTiktok" type="url" placeholder="https://tiktok.com/@yourname"></label><label>YouTube<input name="socialYoutube" type="url" placeholder="https://youtube.com/@yourchannel"></label><label>WhatsApp<input name="socialWhatsapp" type="url" placeholder="https://wa.me/923..."></label><label>X<input name="socialX" type="url" placeholder="https://x.com/yourname"></label>
-            </div><div id="receipt-social-order" class="receipt-social-order"></div></div>
-            <div class="receipt-wide-editor"><h4>Drag sections to arrange the bill</h4><p class="muted">Drag a section or use the arrows. Set each section’s alignment.</p><div id="receipt-layout-editor" class="receipt-layout-editor"></div></div>
-            <label>QR section<input type="text" value="QR links to the Nanogramics website" readonly><small class="muted">The QR code is verified and opens the Nanogramics website.</small></label>
-          </div>
-          <div class="receipt-preview-wrap"><div class="receipt-preview-label">LIVE 80 MM PREVIEW</div><iframe id="receipt-preview" title="Receipt live preview" sandbox=""></iframe></div>
-        </div>
-      </section>
       <p id="form-error" class="error" role="alert"></p>
-      <footer><button type="button" id="cancel">Cancel</button><button type="button" id="receipt-back" hidden>← Company details</button><button type="button" class="primary" id="receipt-next">Design receipt →</button><button type="submit" class="primary" id="save-company" hidden>Create company →</button></footer>
+      <footer><button type="button" id="cancel">Cancel</button><button type="submit" class="primary" id="save-company">Create company →</button></footer>
     </form>
   </dialog>
-  <style>
-    dialog:has(.receipt-step:not([hidden])){width:min(1120px,97vw)}
-    .receipt-step-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin:8px 0 18px}
-    .receipt-step-head h3{margin:0 0 5px}.receipt-step-head p{margin:0}
-    .receipt-step-count,.receipt-preview-label{font-size:10px;font-weight:800;letter-spacing:1.2px;color:#7a66ca;white-space:nowrap}
-    .receipt-layout{display:grid;grid-template-columns:minmax(300px,.8fr) minmax(360px,1.2fr);gap:22px}
-    .receipt-controls{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-content:start}
-    .receipt-controls label{font-size:12px;font-weight:700}.receipt-controls input,.receipt-controls select{display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce0e9;border-radius:8px;background:#fff;color:#1f2638}
-    .receipt-controls label:nth-child(1),.receipt-controls label:nth-child(4),.receipt-controls label:nth-child(8),.receipt-controls label:nth-child(9),.receipt-controls label:nth-child(10){grid-column:1/-1}
-    .receipt-controls input[type=color]{height:42px;padding:4px}.receipt-controls label small{display:block;font-weight:400}
-    .receipt-wide-editor{grid-column:1/-1;border:1px solid #e5e8ef;border-radius:10px;padding:12px;margin:6px 0 14px}.receipt-wide-editor h4{margin:0 0 4px}.receipt-wide-editor p{margin:0 0 8px}.social-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.social-fields label{font-size:11px}.receipt-layout-editor{display:grid;gap:6px}.receipt-layout-row{display:grid;grid-template-columns:1fr 170px auto;align-items:center;gap:8px;border:1px solid #e0e4ed;background:#fff;border-radius:8px;padding:7px;cursor:grab}.receipt-layout-row.dragging{opacity:.45}.receipt-layout-row strong{font-size:12px}.receipt-layout-row select{margin:0!important;padding:6px!important}.receipt-layout-row button{padding:4px 8px;border:1px solid #dce0e9;background:#fff;border-radius:6px}
-    .receipt-social-order{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.receipt-social-order span{font-size:10px;border:1px solid #dce0e9;border-radius:6px;padding:5px 7px;background:#fff;cursor:grab}
-    .receipt-preview-wrap{border:1px solid #e7e9f0;border-radius:12px;background:#f6f7fb;padding:12px;min-width:0}
-    .receipt-preview-label{margin-bottom:8px}.receipt-preview-wrap iframe{display:block;width:100%;height:610px;border:0;border-radius:8px;background:#e8e0d0}
-    @media(max-width:800px){dialog:has(.receipt-step:not([hidden])){width:97vw}.receipt-layout{grid-template-columns:1fr}.receipt-preview-wrap iframe{height:540px}}
-  </style>
   <script src="/pos/js/utils.js?v=5"></script>
-  <script src="/pos/js/thermalReceipt.js?v=9"></script>
-  <script src="/admin/admin.js?v=6"></script>
+  <script src="/admin/admin.js?v=7"></script>
 </body>
 </html>
