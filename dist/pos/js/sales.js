@@ -194,9 +194,7 @@ class SalesManager {
     item.price = Math.round((value + Number.EPSILON) * 100) / 100;
     this.updateSummary();
     const row = input.closest('.cart-item');
-    const price = row?.querySelector('.cart-item-price-value');
     const total = row?.querySelector('.pos-line-total strong');
-    if (price) price.textContent = formatCurrency(item.price);
     if (total) total.textContent = `Rs ${formatCurrency(item.price * item.qty)}`;
   }
 
@@ -228,25 +226,31 @@ class SalesManager {
     cartEl.innerHTML = this.cart.map(item => {
       const product = this.products.find(p => p.code === item.code) || item;
       const code = JSON.stringify(item.code);
-      return `
-      <div class="cart-item">
-        <div class="cart-item-info">
-          <div class="cart-item-name">${this.escapeDisplay(item.name)}</div>
-          <div class="pos-product-meta">${this.escapeDisplay([product.brand, product.size, product.variant, product.type].filter(Boolean).join(' · '))}</div>
-          <label class="retail-price-editor">Unit price (Rs)
-            <input class="control-input retail-price-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Unit price for ${this.escapeDisplay(item.name)}" value="${Number(item.price)}" oninput="sales.updateCartItemPrice(${this.escapeDisplay(code)}, this)" onchange="sales.commitCartItemPrice(${this.escapeDisplay(code)}, this)" ${this.isSaving ? 'disabled' : ''}>
-          </label>
-          <div class="cart-item-price">Catalog price: Rs <span class="cart-item-price-value">${formatCurrency(product.price)}</span></div>
-        </div>
-        <div class="cart-item-controls">
-          <button class="qty-button" aria-label="Decrease quantity" onclick="${this.escapeDisplay(`sales.updateCartItemQty(${code}, ${item.qty - 1})`)}">−</button>
-          <span class="qty-display" aria-label="Quantity">${item.qty}</span>
-          <button class="qty-button" aria-label="Increase quantity" onclick="${this.escapeDisplay(`sales.updateCartItemQty(${code}, ${item.qty + 1})`)}">+</button>
-          <button class="pos-remove" onclick="${this.escapeDisplay(`sales.removeFromCart(${code})`)}" aria-label="Remove ${this.escapeDisplay(item.name)}">Remove</button>
-          <div class="pos-line-total"><small>Line total</small><strong>Rs ${formatCurrency(item.price * item.qty)}</strong></div>
-        </div>
-      </div>
-    `; }).join('');
+      return [
+        '<div class="cart-item">',
+        '  <div class="cart-item-head">',
+        '    <div class="cart-item-info">',
+        '      <div class="cart-item-name">' + this.escapeDisplay(item.name) + '</div>',
+        '      <div class="pos-product-meta">' + this.escapeDisplay([product.brand, product.size, product.variant, product.type].filter(Boolean).join(' · ')) + '</div>',
+        '    </div>',
+        '    <button type="button" class="pos-remove cart-item-remove" onclick="' + this.escapeDisplay('sales.removeFromCart(' + code + ')') + '" aria-label="Remove ' + this.escapeDisplay(item.name) + '">Remove</button>',
+        '  </div>',
+        '  <div class="cart-item-price-row">',
+        '    <label class="retail-price-editor"><span>Unit price (Rs)</span>',
+        '      <input class="control-input retail-price-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Unit price for ' + this.escapeDisplay(item.name) + '" value="' + Number(item.price) + '" oninput="sales.updateCartItemPrice(' + this.escapeDisplay(code) + ', this)" onchange="sales.commitCartItemPrice(' + this.escapeDisplay(code) + ', this)" ' + (this.isSaving ? 'disabled' : '') + '>',
+        '    </label>',
+        '    <div class="cart-item-price"><span>Catalog</span><strong>Rs ' + formatCurrency(product.price) + '</strong></div>',
+        '  </div>',
+        '  <div class="cart-item-controls">',
+        '    <div class="cart-item-quantity">',
+        '      <button type="button" class="qty-button" aria-label="Decrease quantity" onclick="' + this.escapeDisplay('sales.updateCartItemQty(' + code + ', ' + (item.qty - 1) + ')') + '">−</button>',
+        '      <span class="qty-display" aria-label="Quantity">' + item.qty + '</span>',
+        '      <button type="button" class="qty-button" aria-label="Increase quantity" onclick="' + this.escapeDisplay('sales.updateCartItemQty(' + code + ', ' + (item.qty + 1) + ')') + '">+</button>',
+        '    </div>',
+        '    <div class="pos-line-total"><small>Line total</small><strong>Rs ' + formatCurrency(item.price * item.qty) + '</strong></div>',
+        '  </div>',
+        '</div>'
+      ].join(''); }).join('');
   }
 
   // ── UPDATE SUMMARY ────────────────────────────────────────────
