@@ -1,7 +1,7 @@
 /**
  * INVENTORY MODULE
  * Products: Name + Category + Price + optional Qty
- * Categories: Suits / Accessories / Single Pcs
+ * Categories: company-specific, managed by administrators
  */
 
 
@@ -16,6 +16,7 @@ class InventoryManager {
     this.searchTerm       = '';
     this.activeCategory   = ''; // '' = all
     this.editingProduct   = null;
+    this.editingCategoryId = null;
     this.loading = false;
     this.loadError = false;
     this.searchIndex = new Map();
@@ -183,6 +184,8 @@ class InventoryManager {
   }
 
   renderCategoryControls() {
+    const management = document.getElementById('category-management');
+    if (management) management.hidden = !(typeof auth !== 'undefined' && auth.isAdmin?.());
     const select = document.getElementById('product-category');
     if (select) {
       const value = select.value;
@@ -191,7 +194,26 @@ class InventoryManager {
       select.value = value;
     }
     const list = document.getElementById('category-management-list');
-    if (list) list.innerHTML = this.categories.map(c => '<button type="button" class="btn-danger btn-small" data-category-id="' + c.id + '">Delete ' + this.escapeHtml(c.name) + '</button>').join('') || '<p>No categories. Create one above.</p>';
+    if (list) list.innerHTML = this.categories.map(category =>
+      '<div class="category-management-item"><strong class="category-management-name">' + this.escapeHtml(category.name) + '</strong>' +
+      '<div class="category-management-actions"><button type="button" class="btn-secondary btn-small" data-category-action="edit" data-category-id="' + category.id + '">Edit</button>' +
+      '<button type="button" class="btn-danger btn-small" data-category-action="delete" data-category-id="' + category.id + '">Remove</button></div></div>'
+    ).join('') || '<p>No categories yet. Create one above.</p>';
+  }
+
+  editCategory(category) {
+    this.editingCategoryId = Number(category.id);
+    document.getElementById('category-name').value = category.name;
+    document.getElementById('category-submit').textContent = 'Save changes';
+    document.getElementById('category-cancel-edit').hidden = false;
+    document.getElementById('category-name').focus();
+  }
+
+  resetCategoryEditor() {
+    this.editingCategoryId = null;
+    document.getElementById('category-form')?.reset();
+    document.getElementById('category-submit').textContent = 'Create category';
+    document.getElementById('category-cancel-edit').hidden = true;
   }
 
   // ── SET CATEGORY ──────────────────────────────────────────────
@@ -279,31 +301,51 @@ class InventoryManager {
     });
     document.getElementById('category-form')?.addEventListener('submit', async e => {
       e.preventDefault();
-      const button = e.target.querySelector('button');
+      const button = document.getElementById('category-submit');
+      const input = document.getElementById('category-name');
+      const name = input.value.trim();
+      if (!name) { input.focus(); return; }
       button.disabled = true;
       try {
-        await API.addCategory(document.getElementById('category-name').value);
-        document.getElementById('category-name').value = '';
-        await this.loadProducts();
-        showToast('Category created', 'success');
+        if (this.editingCategoryId) {
+          const old = this.categories.find(category => Number(category.id) === this.editingCategoryId);
+          await API.updateCategory(this.editingCategoryId, name);
+          if (old && this.activeCategory === old.name) this.activeCategory = name;
+          this.resetCategoryEditor();
+          await this.loadProducts();
+          showToast('Category updated', 'success');
+        } else {
+          await API.addCategory(name);
+          this.resetCategoryEditor();
+          await this.loadProducts();
+          showToast('Category created', 'success');
+        }
       } catch (error) { showToast(error.message, 'error'); }
       finally { button.disabled = false; }
     });
+    document.getElementById('category-cancel-edit')?.addEventListener('click', () => this.resetCategoryEditor());
     document.getElementById('category-management-list')?.addEventListener('click', async e => {
-      const button = e.target.closest('button[data-category-id]');
+      const button = e.target.closest('button[data-category-action][data-category-id]');
       if (!button) return;
-      const category = this.categories.find(c => c.id === Number(button.dataset.categoryId));
+      const category = this.categories.find(c => String(c.id) === String(button.dataset.categoryId));
       if (!category) return;
+      if (button.dataset.categoryAction === 'edit') {
+        this.editCategory(category);
+        return;
+      }
+      if (button.dataset.categoryAction !== 'delete') return;
       button.disabled = true;
       try {
-        if (!await showConfirm('Delete Category', 'Delete category “' + category.name + '”?')) return;
+        if (!await showConfirm('Remove Category', 'Remove category “' + category.name + '”? Products must be reassigned first.')) return;
         await API.deleteCategory(category.id);
         if (this.activeCategory === category.name) this.activeCategory = '';
+        if (this.editingCategoryId === Number(category.id)) this.resetCategoryEditor();
         await this.loadProducts();
-        showToast('Category deleted', 'success');
+        showToast('Category removed', 'success');
       } catch (error) { showToast(error.message, 'error'); }
       finally { button.disabled = false; }
     });
+
     document.getElementById('inventory-clear')?.addEventListener('click', () => {
       this.searchTerm = '';
       this.activeCategory = '';

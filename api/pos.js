@@ -581,7 +581,9 @@ async function initializeDatabase(clientOverride) {
           );
         }
       }
-      await client.query("INSERT INTO pos_categories (name) VALUES ('Suits'),('Accessories'),('Single Pcs') ON CONFLICT DO NOTHING");
+      if (company.id === 'default') {
+        await client.query("INSERT INTO pos_categories (name) VALUES ('Suits'),('Accessories'),('Single Pcs') ON CONFLICT DO NOTHING");
+      }
       await client.query("INSERT INTO pos_stock_locations (name,kind) VALUES ('Warehouse','warehouse'),('Main Shop','shop') ON CONFLICT DO NOTHING");
     }
     await client.query('SET LOCAL search_path TO public');
@@ -755,7 +757,6 @@ async function platformHandler(channel, args, user) {
          VALUES ($1,$2,'admin','Company Administrator','Full company access','[]','active')`,
         [username, bcrypt.hashSync(password, 12)]
       );
-      await client.query("INSERT INTO pos_categories (name) VALUES ('Suits'),('Accessories'),('Single Pcs') ON CONFLICT DO NOTHING");
       await client.query("INSERT INTO pos_stock_locations (name,kind) VALUES ('Warehouse','warehouse'),('Main Shop','shop') ON CONFLICT DO NOTHING");
       await client.query('SET LOCAL search_path TO public');
       await client.query("SELECT set_config('app.platform_access', 'true', true)");
@@ -1001,15 +1002,47 @@ async function handler(channel, args, user, providedClient) {
 
     case 'db:category:getAll':
       return (await client.query('SELECT * FROM pos_categories ORDER BY lower(name)')).rows;
-    case 'db:category:add':
-      await client.query('INSERT INTO pos_categories (name) VALUES ($1)', [String(args[0] || '').trim()]);
-      return {success: true};
-    case 'db:category:delete': {
-      const used = await client.query('SELECT id FROM pos_products WHERE lower(trim(category)) = lower((SELECT name FROM pos_categories WHERE id=$1)) LIMIT 1', [args[0]]);
-      if (used.rows.length) throw new Error('Reassign products to another category before deleting this category.');
-      await client.query('DELETE FROM pos_categories WHERE id=$1', [args[0]]);
-      return {success: true};
+    case 'db:category:add': {
+      requireAdmin(user);
+      const name = String(args[0] || '').trim();
+      if (!name || name.length > 100) throw httpError('Enter a category name up to 100 characters.');
+      return withTx(client, async () => {
+        const duplicate = await client.query('SELECT id FROM pos_categories WHERE lower(trim(name))=lower($1) LIMIT 1', [name]);
+        if (duplicate.rows.length) throw httpError('A category with this name already exists.', 409);
+        await client.query('INSERT INTO pos_categories (name) VALUES ($1)', [name]);
+        return {success: true};
+      });
     }
+    case 'db:category:update': {
+      requireAdmin(user);
+      const id = Number(args[0]);
+      const name = String(args[1] || '').trim();
+      if (!Number.isSafeInteger(id) || id < 1) throw httpError('Choose a valid category.');
+      if (!name || name.length > 100) throw httpError('Enter a category name up to 100 characters.');
+      return withTx(client, async () => {
+        const existing = (await client.query('SELECT id,name FROM pos_categories WHERE id=$1 FOR UPDATE', [id])).rows[0];
+        if (!existing) throw httpError('Category was not found.', 404);
+        const duplicate = await client.query('SELECT id FROM pos_categories WHERE lower(trim(name))=lower($1) AND id<>$2 LIMIT 1', [name, id]);
+        if (duplicate.rows.length) throw httpError('A category with this name already exists.', 409);
+        await client.query('UPDATE pos_categories SET name=$1,updated_at=now() WHERE id=$2', [name, id]);
+        await client.query('UPDATE pos_products SET category=$1,updated_at=now() WHERE lower(trim(category))=lower($2)', [name, existing.name]);
+        return {success: true, id, name};
+      });
+    }
+    case 'db:category:delete': {
+      requireAdmin(user);
+      const id = Number(args[0]);
+      if (!Number.isSafeInteger(id) || id < 1) throw httpError('Choose a valid category.');
+      return withTx(client, async () => {
+        const category = (await client.query('SELECT id,name FROM pos_categories WHERE id=$1 FOR UPDATE', [id])).rows[0];
+        if (!category) throw httpError('Category was not found.', 404);
+        const used = await client.query('SELECT id FROM pos_products WHERE lower(trim(category))=lower($1) LIMIT 1', [category.name]);
+        if (used.rows.length) throw httpError('Reassign products to another category before removing this category.');
+        await client.query('DELETE FROM pos_categories WHERE id=$1', [id]);
+        return {success: true};
+      });
+    }
+
     case 'db:product:getAll':
       return (await client.query('SELECT *, code AS sku, COALESCE(barcode_value, code) AS barcode FROM pos_products ORDER BY name ASC')).rows;
     case 'db:product:getByCode':

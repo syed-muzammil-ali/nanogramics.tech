@@ -1,5 +1,5 @@
-const CACHE_NAME = 'nanogramics-pos-v14';
-const ASSET_VERSION = '9';
+const CACHE_NAME = 'nanogramics-pos-v15';
+const ASSET_VERSION = '10';
 const APP_SHELL = [
   '/pos/',
   '/pos/index.html',

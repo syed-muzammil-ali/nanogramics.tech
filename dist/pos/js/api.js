@@ -148,6 +148,7 @@ class APIBridge {
     }
   }
   static async addCategory(name) { return this.invoke('db:category:add', name); }
+  static async updateCategory(id, name) { return this.invoke('db:category:update', id, name); }
   static async deleteCategory(id) { return this.invoke('db:category:delete', id); }
 
   static async getProducts() {

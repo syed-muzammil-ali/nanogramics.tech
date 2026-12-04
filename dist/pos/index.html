@@ -179,7 +179,7 @@
     }
     .perm-checkbox:disabled { opacity: 0.5; cursor: not-allowed; }
   </style>
-  <link rel="stylesheet" href="css/professional.css?v=8">
+  <link rel="stylesheet" href="css/professional.css?v=9">
   <link rel="stylesheet" href="css/branding.css?v=5">
   <link rel="icon" type="image/png" href="assets/branding/nanogramics-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -425,13 +425,15 @@
             </div>
             <small id="inventory-search-help">Try saya kurta, saph or 2800. Words can match across product details.</small>
           </div>
-          <details style="margin-bottom:14px"><summary>Manage categories</summary>
-            <form id="category-form" style="display:flex;gap:8px;margin:12px 0">
-              <input id="category-name" class="control-input" aria-label="New category name" placeholder="New category name" required maxlength="100">
-              <button class="btn-primary" type="submit">Create category</button>
+          <details id="category-management" class="category-management">
+            <summary>Manage categories</summary>
+            <form id="category-form" class="category-management-form">
+              <input id="category-name" class="control-input" aria-label="Category name" placeholder="Category name" required maxlength="100">
+              <button id="category-submit" class="btn-primary" type="submit">Create category</button>
+              <button id="category-cancel-edit" class="btn-secondary" type="button" hidden>Cancel</button>
             </form>
-            <p>Reassign products before deleting a category that is in use.</p>
-            <div id="category-management-list" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <p>Products must be reassigned before removing a category.</p>
+            <div id="category-management-list" class="category-management-list"></div>
           </details>
           <div id="inventory-category-tabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;flex-shrink:0;"></div>
           <div id="inventory-results" role="status" aria-live="polite"></div>
@@ -1106,9 +1108,9 @@
 <script src="js/utils.js?v=5"></script>
 <script src="js/thermalReceipt.js?v=10"></script>
 <script src="js/barcode.js?v=5"></script>
-<script src="js/api.js?v=7"></script>
+<script src="js/api.js?v=8"></script>
 <script src="js/auth.js?v=5"></script>
-<script src="js/inventory.js?v=5"></script>
+<script src="js/inventory.js?v=6"></script>
 <script src="js/shop.js?v=5"></script>
 <script src="js/riders.js?v=5"></script>
 <script src="js/sales.js?v=8"></script>

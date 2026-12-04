@@ -821,3 +821,20 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 #tab-sales .pos-line-total { min-width: 0; margin-left: auto; text-align: right; }
 #tab-sales .pos-line-total small { display: block; font-size: 10px; line-height: 1.2; }
 #tab-sales .pos-line-total strong { color: var(--text); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Category management controls. */
+.category-management { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); }
+.category-management > summary { cursor: pointer; font-weight: 600; color: var(--text); }
+.category-management-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; margin: 12px 0; align-items: center; }
+.category-management-form .control-input { width: 100%; min-width: 0; }
+.category-management-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.category-management-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
+.category-management-name { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: 13px; }
+.category-management-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.category-management-form #category-cancel-edit[hidden] { display: none !important; }
+@media (max-width: 520px) {
+  .category-management-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .category-management-form .control-input { grid-column: 1 / -1; }
+  .category-management-list { grid-template-columns: minmax(0, 1fr); }
+  .category-management-item { flex-wrap: wrap; }
+}
