@@ -6,7 +6,7 @@ import {loadEnvFile} from './scripts/load-env.mjs';
 import {POST as posPost} from './api/pos.js';
 import {POST as inquiryPost} from './api/inquiries.js';
 import {getPool} from './api/_db.js';
-import {chatPost, leadPost, configGet} from './receptionist/server.mjs';
+import {chatPost, leadPost, configGet, voicePost} from './receptionist/server.mjs';
 
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
 await loadEnvFile(path.join(appRoot, '.env.local'));
@@ -79,6 +79,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/config' && req.method === 'GET') {
       await sendWebResponse(res, await configGet());
+      return;
+    }
+    if (pathname === '/api/voice/session' && req.method === 'POST') {
+      const body = await readBody(req, 100_000);
+      const request = new Request('http://localhost' + pathname, {
+        method: 'POST', headers: {'Content-Type': 'application/sdp'}, body
+      });
+      await sendWebResponse(res, await voicePost(request));
       return;
     }
     if (req.method === 'POST' && (pathname === '/api/chat' || pathname === '/api/leads')) {
