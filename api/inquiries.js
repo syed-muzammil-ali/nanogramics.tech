@@ -1,6 +1,8 @@
 import {errorResponse, withInquiryDatabase} from './_db.js';
 
 const services = new Set([
+  'AI automation',
+  'AI agents and chatbots',
   'SaaS development',
   'POS system development',
   'ERP system development',

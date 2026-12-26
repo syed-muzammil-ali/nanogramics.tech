@@ -6,6 +6,7 @@ import {loadEnvFile} from './scripts/load-env.mjs';
 import {POST as posPost} from './api/pos.js';
 import {POST as inquiryPost} from './api/inquiries.js';
 import {getPool} from './api/_db.js';
+import {chatPost, leadPost, configGet} from './receptionist/server.mjs';
 
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
 await loadEnvFile(path.join(appRoot, '.env.local'));
@@ -74,6 +75,20 @@ const server = http.createServer(async (req, res) => {
       const db = await getPool();
       await db.query('SELECT 1');
       sendJson(res, 200, {ok: true, databaseConfigured, databaseConnected: true});
+      return;
+    }
+    if (pathname === '/api/config' && req.method === 'GET') {
+      await sendWebResponse(res, await configGet());
+      return;
+    }
+    if (req.method === 'POST' && (pathname === '/api/chat' || pathname === '/api/leads')) {
+      const body = await readBody(req);
+      const request = new Request('http://localhost' + pathname, {
+        method: 'POST',
+        headers: {'Content-Type': req.headers['content-type'] || 'application/json'},
+        body
+      });
+      await sendWebResponse(res, await (pathname === '/api/chat' ? chatPost : leadPost)(request));
       return;
     }
     if (pathname === '/api/inquiries' && req.method === 'POST') {
