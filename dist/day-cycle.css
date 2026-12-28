@@ -14,19 +14,9 @@ html {background:#f7f4ee}
   position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
   background:linear-gradient(165deg,var(--sky-top) 12%,var(--sky-horizon) 100%);
 }
-.sky-sun,.sky-moon {
+.sky-moon {
   position:absolute;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
 }
-.sky-sun {
-  left:var(--sun-x,76%);top:var(--sun-y,17%);width:clamp(80px,13vw,210px);
-  opacity:var(--sun-opacity,1);display:grid;place-items:center;
-}
-.sky-sun::before {
-  content:"";position:absolute;inset:0;border-radius:50%;opacity:.48;
-  background:radial-gradient(circle at 38% 32%,#fff5c6,#f4c778 65%,#e8a066);
-  box-shadow:0 0 65px 22px #f1b76b55,0 0 150px 65px #ffbc6330;
-}
-.sky-sun img {position:relative;width:32%;height:auto;filter:drop-shadow(0 2px 3px #68401b30)}
 .sky-moon {
   left:78%;top:var(--moon-y,69%);width:clamp(42px,6vw,90px);opacity:var(--moon-opacity,0);
   background:radial-gradient(circle at 32% 30%,#fff9dc,#c9c5bf 70%,#a6a8b4);

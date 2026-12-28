@@ -4,7 +4,7 @@
   const sky = document.createElement('div');
   sky.className = 'day-sky';
   sky.setAttribute('aria-hidden', 'true');
-  sky.innerHTML = '<div class="sky-stars"></div><div class="sky-sun"><img src="assets/nanogramics-mark.svg" alt=""></div><div class="sky-moon"></div>';
+  sky.innerHTML = '<div class="sky-stars"></div><div class="sky-moon"></div>';
   document.body.prepend(sky);
   // Top and horizon colours follow the position in the page.
   const stops = [
@@ -32,9 +32,6 @@
     const colour = rgb(a[1]).map((v, n) => v + (rgb(b[1])[n] - v) * t);
     const light = (colour[0] * .2126 + colour[1] * .7152 + colour[2] * .0722) > 125;
     root.classList.toggle('cycle-dark', !light);
-    document.body.style.setProperty('--sun-x', (76 - 64 * clamp(p / .72)) + '%');
-    document.body.style.setProperty('--sun-y', (17 + 72 * Math.pow(clamp(p / .72), 1.55)) + '%');
-    document.body.style.setProperty('--sun-opacity', String(1 - clamp((p - .57) / .15)));
     document.body.style.setProperty('--moon-opacity', String(clamp((p - .63) / .19)));
     document.body.style.setProperty('--moon-y', (69 - 44 * clamp((p - .63) / .37)) + '%');
     document.body.style.setProperty('--star-opacity', String(clamp((p - .62) / .23)));
