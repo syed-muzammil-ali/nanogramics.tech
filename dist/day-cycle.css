@@ -19,9 +19,17 @@ html {background:#f7f4ee}
 }
 .sky-sun {
   left:var(--sun-x,76%);top:var(--sun-y,17%);width:clamp(80px,13vw,210px);
-  opacity:calc(var(--sun-opacity,1) * .42);
+  opacity:var(--sun-opacity,1);display:grid;place-items:center;
+}
+.sky-sun::before {
+  content:"";position:absolute;inset:0;border-radius:50%;opacity:.48;
   background:radial-gradient(circle at 38% 32%,#fff5c6,#f4c778 65%,#e8a066);
   box-shadow:0 0 65px 22px #f1b76b55,0 0 150px 65px #ffbc6330;
+}
+.sky-sun img {position:relative;width:43%;height:auto;filter:drop-shadow(0 2px 3px #68401b30)}
+.sky-sun-label {
+  position:absolute;top:-1.7em;left:50%;transform:translateX(-50%);
+  font-size:clamp(11px,1.1vw,17px);font-weight:700;letter-spacing:.22em;color:#344338;
 }
 .sky-moon {
   left:78%;top:var(--moon-y,69%);width:clamp(42px,6vw,90px);opacity:var(--moon-opacity,0);

@@ -4,7 +4,7 @@
   const sky = document.createElement('div');
   sky.className = 'day-sky';
   sky.setAttribute('aria-hidden', 'true');
-  sky.innerHTML = '<div class="sky-stars"></div><div class="sky-sun"></div><div class="sky-moon"></div>';
+  sky.innerHTML = '<div class="sky-stars"></div><div class="sky-sun"><span class="sky-sun-label">NG</span><img src="assets/nanogramics-mark.svg" alt=""></div><div class="sky-moon"></div>';
   document.body.prepend(sky);
   // Top and horizon colours follow the position in the page.
   const stops = [
