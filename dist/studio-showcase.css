@@ -1,0 +1,80 @@
+/* Homepage portfolio presentation */
+.studio-home {
+  --studio-bg:#f5f3ed;--studio-ink:#172420;--studio-muted:#52605a;
+  --studio-line:#d8dcd3;--studio-green:#176b5b;
+  background:var(--studio-bg);color:var(--studio-ink);
+}
+.studio-home .header {background:#faf9f4;border-color:var(--studio-line)}
+.studio-home .studio-hero {
+  max-width:none;min-height:0;display:block;padding:clamp(38px,5.5vw,88px) 5.5% 42px;
+  background:radial-gradient(ellipse at 78% 42%,#dce8dc 0%,transparent 43%),
+    linear-gradient(125deg,#f8f5ed 10%,#ebece1 100%);
+}
+.studio-hero-top {display:grid;grid-template-columns:1.02fr .8fr;gap:6%;align-items:end;margin-bottom:34px}
+.studio-hero .hero-copy {max-width:none}
+.studio-hero .hero-copy h1 {font-size:clamp(44px,5.8vw,94px);line-height:.99;letter-spacing:-.068em;margin:0;font-weight:650;color:var(--studio-ink)}
+.studio-hero .hero-copy .pill {margin-bottom:17px;color:var(--studio-green)}
+.studio-hero .hero-copy .muted-title {color:var(--studio-green)}
+.studio-hero-intro {max-width:490px;justify-self:end}
+.studio-hero-intro p {font-size:clamp(16px,1.35vw,21px);line-height:1.55;color:var(--studio-muted);margin:0 0 20px}
+.studio-stage {
+  position:relative;overflow:hidden;isolation:isolate;min-height:300px;
+  padding:clamp(23px,3vw,48px) clamp(22px,5.5vw,100px) clamp(30px,4vw,65px);
+  border:1px solid #b9c9bd;border-radius:18px;
+  background:radial-gradient(ellipse at 48% 25%,#f3f8ec 0%,transparent 48%),
+    linear-gradient(145deg,#bfd3bf,#dce6d5 48%,#a9c3b4);
+}
+.studio-stage[data-kind="software"] {background:radial-gradient(ellipse at 50% 20%,#e6f5ef,transparent 50%),linear-gradient(140deg,#aec9bd,#d5e5d9 50%,#9bbdb3)}
+.studio-stage-meta {display:flex;justify-content:space-between;gap:12px;color:#354d40;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:20px}
+.stage-window {
+  width:100%;max-width:1150px;margin:auto;background:#fff;border:1px solid #a0aaa1;
+  border-radius:11px;overflow:hidden;box-shadow:0 28px 50px -18px #253d3455,0 6px 12px #263a3020;
+  transform:perspective(1800px) rotateX(var(--tilt-x,2deg)) rotateY(var(--tilt-y,0deg));transform-origin:center center;
+}
+.stage-chrome {height:32px;display:flex;align-items:center;gap:14px;padding:0 12px;background:#f7f8f5;border-bottom:1px solid #dce0d9}
+.stage-dots {display:flex;gap:5px}
+.stage-dots i {width:7px;height:7px;border-radius:50%;background:#b1bbb1}
+.stage-address {font-size:10px;letter-spacing:.05em;color:#56635b;background:#e7ebe4;border-radius:4px;padding:3px 14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-image {display:block;width:100%;aspect-ratio:2.16;object-fit:cover;object-position:top; background:#e8eee5}
+.studio-stage[data-kind="software"] .stage-window {max-width:820px}
+.studio-stage[data-kind="software"] .stage-image {object-fit:contain;aspect-ratio:1.55;background:#e4efe6}
+.stage-controls {display:flex;justify-content:space-between;align-items:center;gap:18px;margin-top:20px;flex-wrap:wrap}
+.stage-tabs {display:flex;gap:6px;flex-wrap:wrap}
+.stage-tabs button {border:1px solid var(--studio-line);border-radius:30px;background:transparent;padding:9px 15px;color:var(--studio-muted);font-size:13px;font-weight:600}
+.stage-tabs button[aria-pressed="true"] {background:var(--studio-ink);border-color:var(--studio-ink);color:white}
+.stage-link {font-size:14px;font-weight:650;text-decoration:underline;text-underline-offset:5px}
+.studio-home .work-preview {max-width:none;padding:clamp(55px,7vw,110px) 5.5%}
+.studio-home .work-preview-heading {align-items:end;margin-bottom:30px}
+.studio-home .work-preview-heading h2 {font-size:clamp(38px,4.8vw,76px);line-height:1.02;letter-spacing:-.06em}
+.studio-home .work-preview-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 22px}
+.studio-home .work-preview-card {border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+.studio-home .work-preview-image {border:1px solid #cdd6ca;background:linear-gradient(145deg,#e1e9dc,#cad9cb);padding:clamp(16px,3vw,48px);border-radius:14px;aspect-ratio:1.48;display:grid;align-items:center;overflow:hidden}
+.studio-home .work-preview-image img {width:100%;height:auto;aspect-ratio:2.16;object-fit:cover;object-position:top;border-radius:6px;box-shadow:0 14px 24px #233c3030;transform:none}
+.studio-home .work-preview-card:nth-child(2) .work-preview-image {background:linear-gradient(145deg,#e9e3d8,#d8cbb8)}
+.studio-home .work-preview-card:nth-child(3) .work-preview-image {background:linear-gradient(145deg,#e9e1e3,#d8cbd0)}
+.studio-home .work-preview-card:nth-child(4) .work-preview-image {background:linear-gradient(145deg,#dce6e9,#c0d3d9)}
+.studio-home .work-preview-card:hover .work-preview-image img {transform:scale(1.025)}
+.studio-home .work-preview-label {padding:15px 2px 0}
+.studio-home .work-preview-label strong {font-size:clamp(21px,2.3vw,35px);letter-spacing:-.045em}
+.studio-home .work-preview-label small {color:var(--studio-green)}
+.studio-home .showcase-systems {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:36px}
+.system-tile {display:block;color:var(--studio-ink)}
+.system-tile .system-image {display:grid;place-items:center;aspect-ratio:1.48;padding:clamp(16px,3vw,48px);border:1px solid #cdd6ca;border-radius:14px;background:linear-gradient(145deg,#dbe9de,#bed4c9);overflow:hidden}
+.system-tile img {display:block;width:100%;max-height:100%;border-radius:7px;box-shadow:0 14px 26px #233c3030}
+.system-tile .system-label {display:flex;justify-content:space-between;align-items:center;padding:15px 2px;font-size:clamp(21px,2.3vw,35px);letter-spacing:-.045em;font-weight:600}
+.system-tile small {display:block;font-size:10px;letter-spacing:1.4px;color:var(--studio-green);font-weight:700}
+@media(max-width:760px) {
+  .studio-hero-top {grid-template-columns:1fr;gap:17px;margin-bottom:22px}
+  .studio-hero-intro {justify-self:start}
+  .studio-stage {border-radius:12px;min-height:0;padding:16px 14px 24px}
+  .studio-stage-meta {margin-bottom:12px;font-size:9px}
+  .stage-window {transform:none}
+  .stage-chrome {height:24px;gap:8px;padding:0 7px}
+  .stage-address {font-size:8px;padding:2px 6px}
+  .studio-home .work-preview-grid,.studio-home .showcase-systems {grid-template-columns:1fr}
+  .studio-home .work-preview-heading {align-items:start}
+  .stage-tabs button {padding:8px 11px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .stage-window,.studio-home .work-preview-card:hover .work-preview-image img {transform:none}
+}
